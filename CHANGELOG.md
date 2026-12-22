@@ -10,15 +10,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - "Unused addresses only", a switch at the top of the Receive screen, hides the addresses a transaction has already reached, in the External and Change cards. It is off by default. Turned on, it stays on for every wallet, even after you close and reopen Gerfaut. A card left with nothing to show says that every address in it has been used.
 - On a wallet with a recovery path, each coin in the UTXOs tab says when that path can spend it, under its address and in the words of the wallet's Policy summary: "Recovery in about 142 days", "Recovery after about 30 days" while the coin waits for its first block, or "Recovery open" behind a check once the wait is over. The coin's sheet shows the same line under the name of the path. A wallet without a timelock keeps its rows as they were.
+- Before a restore, the preview says up to which index each wallet's receive addresses will count as handed out, including a wallet you already watch that the restore moves forward. The message at the end names it too, such as "Travel moved up to index 9". A restore already moved those wallets, without saying so.
+- In the preview of a backup's node settings, a server is marked "without Tor" when its network goes through Tor today and would stop, and "own node" when the backup marks it as yours. A line under the list says what each one changes.
+- In Settings › Network, choosing a public server by name while "Through Tor" is on says "This server is reached without Tor. Only Automatic goes through it."
 
 ### Changed
 
 - "Report a problem" in Settings › About now opens gerfaut-wallet.com/issues/android, which leads to the issues of this repository.
+- The built-in Tor is arti 0.49, which brings SQLite 3.54.
+- When one wallet cannot be read, the balance widget still shows the total of the others and counts that one among the wallets not synced yet.
 
 ### Removed
 
 - The iOS target, its CI jobs and the TestFlight workflow.
 - The additional app store permission of `APP_STORE_EXCEPTION.md`. The code is under the AGPL-3.0 alone; copies of earlier versions keep the permission they came with.
+
+### Fixed
+
+- Over Electrum, a watched address that showed a spend as a payment received for its change, read that way by an earlier version, is corrected at the next sync.
+- When Gerfaut wears its calculator disguise and cannot start, you can take a screenshot of the calculator, as you can when the app is locked. The window is protected again before a wallet shows.
+
+### Security
+
+- Turning Tor on, or choosing another server, stops a sync under way at once and starts it again on the new route. The preview of a transaction does the same. A broadcast waits for the server it is talking to, which may already have the transaction, then tries no other server on the old route. They used to finish on the old one.
+- On mainnet, when a server replaces a block your wallet already holds, below its latest blocks, it must now prove the height of the new block too.
+- On a phone set to hide sensitive notifications on its lock screen, the notice that Live stopped is hidden like those of transactions.
 
 ## [0.1.1] - 2026-12-06
 

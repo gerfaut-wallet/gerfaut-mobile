@@ -1486,6 +1486,114 @@ void main() {
       expect(find.text('node.example.org:50002'), findsOneWidget);
     });
 
+    testWidgets('settings that leave Tor or name an own node say so', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: true,
+        wallets: preview().wallets,
+        backends: const [
+          BackupBackend(
+            network: Network.mainnet,
+            backend: 'node.example.org',
+            ownNode: true,
+          ),
+          BackupBackend(
+            network: Network.signet,
+            backend: 'signet.example.org',
+            leavesTor: true,
+          ),
+        ],
+        gapLimit: 20,
+      );
+      await openBackup(tester, bridge);
+
+      expect(
+        find.text('node.example.org · own node', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.text('signet.example.org · without Tor', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Signet goes through Tor today. Applied, these settings show the '
+          "server this phone's IP address.",
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Live watch sends far more addresses to a server marked as your '
+          'own node. Apply these settings only if you run it.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a wallet a restore moves forward says where to', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => const BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: false,
+        wallets: [
+          BackupWalletPreview(
+            index: 0,
+            name: 'Cold storage',
+            network: Network.signet,
+            kind: SingleAddressKind(address: 'tb1qexample'),
+            alreadyWatched: false,
+            lastReceiveIndex: 4,
+          ),
+          BackupWalletPreview(
+            index: 1,
+            name: 'Travel',
+            network: Network.signet,
+            kind: SingleAddressKind(address: 'tb1qother'),
+            alreadyWatched: true,
+            lastReceiveIndex: 9,
+          ),
+        ],
+      );
+      bridge.onImportBackup = (_, _, _) => ImportReport(
+        added: [makeMeta(network: Network.signet)],
+        skipped: 0,
+        settingsApplied: false,
+        caughtUp: const [
+          CaughtUpWallet(walletId: 'w', name: 'Travel', lastReceiveIndex: 9),
+        ],
+      );
+      await openBackup(tester, bridge);
+
+      const moves = 'Restoring moves its receive addresses up to index 9.';
+      expect(
+        find.text('Its receive addresses go on after index 4.'),
+        findsOneWidget,
+      );
+      expect(find.text(moves), findsOneWidget);
+
+      // With nothing chosen no restore can run, and nothing moves.
+      await tester.tap(find.text('Cold storage'));
+      await tester.pumpAndSettle();
+      expect(find.text(moves), findsNothing);
+      await tester.tap(find.text('Cold storage'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Restore 1 wallet'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('1 wallet restored · Travel moved up to index 9'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('servers behind TLS carry no warning', (tester) async {
       useTallSurface(tester);
       final bridge = FakeBridge();

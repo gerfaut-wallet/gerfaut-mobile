@@ -15,7 +15,7 @@ rev="${1:?usage: $0 <revision>}"
 [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a full commit hash: $rev"; exit 1; }
 owner="${GITHUB_REPOSITORY_OWNER:-}"
 [[ "$owner" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || { echo "::error::GITHUB_REPOSITORY_OWNER is not an owner: '$owner'"; exit 1; }
-status=$(gh api "repos/$owner/gerfaut-core/compare/$rev...main" --jq .status)
+status=$(gh api "repos/$owner/gerfaut-core/compare/$rev...refs/heads/main" --jq .status)
 case "$status" in
   identical | ahead) echo "$rev is on gerfaut-core's main ($status)" ;;
   *)

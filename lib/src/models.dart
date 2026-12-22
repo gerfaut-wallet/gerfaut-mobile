@@ -3405,6 +3405,7 @@ class BackupWalletPreview {
     required this.kind,
     required this.alreadyWatched,
     this.refused,
+    this.lastReceiveIndex,
   });
 
   factory BackupWalletPreview.fromJson(Map<String, dynamic> json) {
@@ -3415,6 +3416,7 @@ class BackupWalletPreview {
       kind: WalletKind.fromJson(json['kind'] as Map<String, dynamic>),
       alreadyWatched: json['already_watched'] as bool,
       refused: json['refused'] as String?,
+      lastReceiveIndex: json['last_receive_index'] as int?,
     );
   }
 
@@ -3431,6 +3433,12 @@ class BackupWalletPreview {
   /// name or material does not read as a wallet to watch. Null for one
   /// it takes.
   final String? refused;
+
+  /// The index of the last receive address the wallet counts as handed
+  /// out after a restore. For a wallet watched already, set only when
+  /// the restore moves it further than it stands, which it does
+  /// whichever wallets are chosen. Null when nothing is said of it.
+  final int? lastReceiveIndex;
 
   /// Out of reach of the restore: already watched, or refused.
   bool get outOfReach => alreadyWatched || refused != null;
@@ -3487,6 +3495,8 @@ class BackupBackend {
     required this.network,
     required this.backend,
     this.cleartext = false,
+    this.ownNode = false,
+    this.leavesTor = false,
   });
 
   factory BackupBackend.fromJson(Map<String, dynamic> json) {
@@ -3494,6 +3504,8 @@ class BackupBackend {
       network: Network.fromId(json['network'] as String),
       backend: json['backend'] as String,
       cleartext: json['cleartext'] as bool,
+      ownNode: json['own_node'] as bool,
+      leavesTor: json['leaves_tor'] as bool,
     );
   }
 
@@ -3505,6 +3517,14 @@ class BackupBackend {
   /// Reached without TLS and outside Tor: anything on the path reads
   /// the addresses asked for.
   final bool cleartext;
+
+  /// The backup marks it "This is my node": Live then follows every
+  /// address it can there.
+  final bool ownNode;
+
+  /// This network goes through Tor here today, and would not with this
+  /// server.
+  final bool leavesTor;
 }
 
 /// Which wallets to restore (null for all) and whether to apply the
@@ -3527,6 +3547,7 @@ class ImportReport {
     required this.skipped,
     required this.settingsApplied,
     this.refused = const [],
+    this.caughtUp = const [],
   });
 
   factory ImportReport.fromJson(Map<String, dynamic> json) {
@@ -3538,6 +3559,9 @@ class ImportReport {
       settingsApplied: json['settings_applied'] as bool,
       refused: (json['refused'] as List)
           .map((w) => RefusedWallet.fromJson(w as Map<String, dynamic>))
+          .toList(),
+      caughtUp: (json['caught_up'] as List)
+          .map((w) => CaughtUpWallet.fromJson(w as Map<String, dynamic>))
           .toList(),
     );
   }
@@ -3551,6 +3575,35 @@ class ImportReport {
   /// Wallets a restore of every wallet left out because the core cannot
   /// watch them.
   final List<RefusedWallet> refused;
+
+  /// Wallets watched already that the restore moved forward, as the
+  /// preview announced.
+  final List<CaughtUpWallet> caughtUp;
+}
+
+/// A wallet watched already that a restore moved forward, mirroring
+/// `CaughtUpWallet` in gerfaut-core.
+class CaughtUpWallet {
+  const CaughtUpWallet({
+    required this.walletId,
+    required this.name,
+    required this.lastReceiveIndex,
+  });
+
+  factory CaughtUpWallet.fromJson(Map<String, dynamic> json) {
+    return CaughtUpWallet(
+      walletId: json['wallet_id'] as String,
+      name: json['name'] as String,
+      lastReceiveIndex: json['last_receive_index'] as int,
+    );
+  }
+
+  final String walletId;
+
+  /// Its name here, which may not be the backup's.
+  final String name;
+
+  final int lastReceiveIndex;
 }
 
 /// A wallet of a backup a restore left out, mirroring `RefusedWallet`

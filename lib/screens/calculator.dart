@@ -51,6 +51,14 @@ class _CalculatorScreenState extends ConsumerState<CalculatorScreen> {
   /// alone until it has answered.
   bool _checking = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // Standing in for a start that failed: the lock was not read, and
+    // cannot tell by itself that this is what shows.
+    if (widget.onPin != null) ref.read(lockProvider.notifier).standIn(true);
+  }
+
   /// Equals is a calculator key first: the display answers at once,
   /// whatever was typed, and only then is a PIN-shaped number tried on
   /// the lock, out of sight. Waiting for the core's slow hash before

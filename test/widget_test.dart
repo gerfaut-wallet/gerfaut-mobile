@@ -15,6 +15,7 @@ import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/notifications.dart';
 import 'package:gerfaut/src/vault_key.dart';
+import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/amounts.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
@@ -32,12 +33,14 @@ Widget app(
   Future<void> Function()? bootstrap,
   Future<void> Function()? startOver,
   FakeDisguise? disguise,
+  FakeWindowGuard? guard,
 }) {
   return ProviderScope(
     retry: noRetry,
     overrides: [
       bridgeProvider.overrideWithValue(bridge),
       disguiseServiceProvider.overrideWithValue(disguise ?? FakeDisguise()),
+      windowGuardProvider.overrideWithValue(guard ?? FakeWindowGuard()),
     ],
     child: GerfautApp(bootstrap: bootstrap, startOver: startOver),
   );
@@ -1296,6 +1299,93 @@ void main() {
       expect(find.byType(CalculatorScreen), findsOneWidget);
       expect(find.text('Gerfaut could not start'), findsNothing);
       expect(find.textContaining('the vault is gone'), findsNothing);
+    });
+
+    // The platform opens the window secure: no call means it still is.
+    testWidgets('leaves the window plain once the calculator has drawn, '
+        'and secures it again before a wallet does', (tester) async {
+      final guard = FakeWindowGuard();
+      final opening = Completer<void>();
+      var attempts = 0;
+      await tester.pumpWidget(
+        app(
+          lockedBridge(),
+          bootstrap: () async {
+            attempts++;
+            if (attempts == 1) {
+              await opening.future;
+              throw StateError('vault init failed');
+            }
+          },
+          disguise: FakeDisguise(disguised: true),
+          guard: guard,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CalculatorScreen), findsNothing);
+      expect(guard.calls, isEmpty);
+
+      opening.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(CalculatorScreen), findsOneWidget);
+      expect(guard.calls, [false]);
+
+      // The vault opens: secure until the lock's calculator has drawn.
+      await typePin(tester, '1234');
+      expect(find.byType(CalculatorScreen), findsOneWidget);
+      expect(guard.calls, [false, true, false]);
+
+      for (final d in ['1', '2', '3', '4']) {
+        await tester.tap(find.widgetWithText(InkWell, d));
+        await tester.pump();
+      }
+      await tester.tap(find.bySemanticsLabel('Equals'));
+      // Frame by frame: no wallet in any that finds the window plain.
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (find.text('Cold storage').evaluate().isNotEmpty) {
+          expect(guard.secure, isTrue);
+        }
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Cold storage'), findsOneWidget);
+      expect(guard.calls, [false, true, false, true]);
+    });
+
+    testWidgets('settings that fail to load leave the window plain, '
+        'until a wallet opens', (tester) async {
+      final guard = FakeWindowGuard();
+      final bridge = lockedBridge()
+        ..settingsError = const BridgeException('vault', 'the vault is gone');
+      await tester.pumpWidget(
+        app(bridge, disguise: FakeDisguise(disguised: true), guard: guard),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CalculatorScreen), findsOneWidget);
+      expect(guard.calls, [false]);
+
+      bridge.settingsError = null;
+      await typePin(tester, '1234');
+      expect(find.byType(CalculatorScreen), findsOneWidget);
+      await typePin(tester, '1234');
+      expect(find.text('Cold storage'), findsOneWidget);
+      expect(guard.secure, isTrue);
+    });
+
+    testWidgets('without the disguise, the window stays secure', (
+      tester,
+    ) async {
+      final guard = FakeWindowGuard();
+      await tester.pumpWidget(
+        app(
+          lockedBridge(),
+          bootstrap: () async => throw StateError('vault init failed'),
+          guard: guard,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Gerfaut could not start'), findsOneWidget);
+      expect(guard.calls, isEmpty);
     });
   });
 

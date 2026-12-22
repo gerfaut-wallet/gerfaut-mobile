@@ -30,18 +30,26 @@ object NotificationTap {
     // intent can carry anything: too heavy, it is not read, and whatever
     // reading it throws, an unknown class or a nesting too deep for the
     // stack, it is no tap.
+    //
+    // [tooHeavy] is called for a tap dropped for its weight. A phone
+    // that adds extras of its own to a tap would have every one of them
+    // open the app and no wallet, with nothing to say why.
     fun kept(
         action: String?,
         replayed: Boolean,
         bytes: () -> Int,
         payload: () -> String?,
+        tooHeavy: () -> Unit,
     ): String? {
         if (action != ACTION || replayed) return null
+        var heavy = false
         val wallet = try {
-            if (bytes() > MOST_BYTES) null else payload()
+            heavy = bytes() > MOST_BYTES
+            if (heavy) null else payload()
         } catch (_: Throwable) {
             null
         }
+        if (heavy) tooHeavy()
         return wallet?.takeIf { WALLET_ID.matches(it) }
     }
 }

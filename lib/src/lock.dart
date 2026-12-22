@@ -549,6 +549,9 @@ class LockController extends Notifier<LockState> {
   /// What the window was last asked to be; null before the first ask.
   bool? _secure;
 
+  /// The calculator stands in for a start that failed: see [standIn].
+  bool _standsIn = false;
+
   @override
   LockState build() {
     // The disguise decides what a locked app shows, so the window
@@ -593,15 +596,18 @@ class LockController extends Notifier<LockState> {
   /// screenshots stay possible.
   ///
   /// The platform opens every window secure; the first reading of the
-  /// settings always answers it, as nothing has been asked before.
+  /// settings always answers it. Until then it stays so, but for the
+  /// calculator that stands in for a start that failed ([standIn]).
   void _guardWindow() {
-    if (!state.loaded) return;
     final disguised = ref.read(disguiseProvider).disguised;
-    final secure = state.lock != null && !(disguised && state.locked);
+    final calculator = disguised && (state.loaded ? state.locked : _standsIn);
+    final secure = !calculator && (!state.loaded || state.lock != null);
+    // Nothing read and nothing asked: as the platform opened it.
+    if (!state.loaded && secure && _secure == null) return;
     if (secure == _secure) return;
     _secure = secure;
     final guard = ref.read(windowGuardProvider);
-    if (secure || state.lock == null) {
+    if (secure || (state.loaded && state.lock == null)) {
       unawaited(guard.setSecure(secure));
       return;
     }
@@ -611,6 +617,19 @@ class LockController extends Notifier<LockState> {
       if (_secure == false) unawaited(guard.setSecure(false));
     });
     scheduler.ensureVisualUpdate();
+  }
+
+  /// The calculator is on screen for a disguised app that could not
+  /// start, or no longer is. The settings were never read, so whether a
+  /// lock exists is not known, but what shows is a calculator all the
+  /// same, and its window is left as plain as the locked one's.
+  ///
+  /// It counts only until the settings are read. No screen of a wallet
+  /// is built before that, and from then on the lock alone decides: a
+  /// calculator drawn over an open wallet changes nothing here.
+  void standIn(bool showing) {
+    _standsIn = showing;
+    _guardWindow();
   }
 
   /// Tries the secret. The verdict carries the delay the core imposes

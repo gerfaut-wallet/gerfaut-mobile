@@ -75,6 +75,12 @@ const String throughTorHint =
     'The same servers, at their .onion addresses: syncs, Live watch, '
     'price and update checks. Without Tor, nothing goes out.';
 
+/// In the place of "Through Tor", when it was on and a named server is
+/// chosen, worded as on the desktop.
+@visibleForTesting
+const String notThroughTor =
+    'This server is reached without Tor. Only Automatic goes through it.';
+
 /// The Network section: which chain, which backend serves it, how Tor is
 /// reached, and the certificates accepted along the way.
 class NetworkSection extends ConsumerStatefulWidget {
@@ -834,6 +840,11 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
                     });
                   },
                 ),
+              ] else if (_publicTor) ...[
+                // The switch goes with Automatic: a choice that turns Tor
+                // off says so where the switch stood.
+                const SizedBox(height: GerfautSpacing.sm),
+                _LiveHint(reason: notThroughTor, tokens: tokens),
               ],
             ],
             if (_backendKind == _BackendKind.customEsplora) ...[
