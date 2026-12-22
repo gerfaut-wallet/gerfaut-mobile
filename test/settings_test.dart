@@ -2943,6 +2943,11 @@ void main() {
       await pickServer(tester, 'blockstream.info');
       expect(find.text('Through Tor'), findsNothing);
       expect(find.text(throughTorHint), findsNothing);
+      // Tor was on and this choice turns it off: said before the save.
+      expect(find.text(notThroughTor), findsOneWidget);
+      await pickServer(tester, 'Automatic');
+      expect(find.text(notThroughTor), findsNothing);
+      await pickServer(tester, 'blockstream.info');
       await save(tester);
 
       expect(bridge.savedBackends[Network.mainnet]!.toJson(), {
