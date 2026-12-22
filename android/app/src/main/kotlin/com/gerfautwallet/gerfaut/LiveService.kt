@@ -584,6 +584,10 @@ class LiveService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(TEXT_STOPPED))
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
+                // Private, as the transaction notices are
+                // (notifications.dart): on a phone set to hide sensitive
+                // content on its lock screen, only the app's name shows.
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { open ->
                 open.setPackage(context.packageName)
                 builder.setContentIntent(
