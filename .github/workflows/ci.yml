@@ -341,3 +341,4 @@ jobs:
         with:
           persist-credentials: false
       - run: .github/pinned-actions.sh
+      - run: .github/pinned-actions.test.sh
