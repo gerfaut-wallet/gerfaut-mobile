@@ -30,20 +30,15 @@ runs:
           echo "lock=$(shasum -a 256 < "$root/pubspec.lock" | cut -d' ' -f1)"
         } >> "$GITHUB_OUTPUT"
 
-    - name: Cache Flutter
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ steps.pin.outputs.dir }}
-        key: flutter-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.commit }}
-
     - name: Cache the pub packages
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.pin.outputs.pub }}
         key: pub-${{ runner.os }}-${{ runner.arch }}-${{ steps.pin.outputs.commit }}-${{ steps.pin.outputs.lock }}
 
-    # A cached tree is checked like a fresh clone: the key says which
-    # commit it should be, not which one it is.
+    # Cloned anew at each run, never from a cache: the key of a cache says
+    # which commit a tree should be, not what it holds, and the scripts of
+    # this one run in every job.
     - name: Install Flutter
       shell: bash
       env:
@@ -52,9 +47,7 @@ runs:
         FLUTTER_DIR: ${{ steps.pin.outputs.dir }}
         PUB: ${{ steps.pin.outputs.pub }}
       run: |
-        if [ ! -d "$FLUTTER_DIR/.git" ]; then
-          git clone --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git "$FLUTTER_DIR"
-        fi
+        git clone --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git "$FLUTTER_DIR"
         test "$(git -C "$FLUTTER_DIR" rev-parse HEAD)" = "$COMMIT"
         {
           echo "FLUTTER_ROOT=$FLUTTER_DIR"
