@@ -32,6 +32,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,10 +90,20 @@ class MainActivity : FlutterFragmentActivity() {
     // a notice from the clip data, Gerfaut asks for none, and a forged
     // one crashes the plugin's reading. [restored]: the activity is made
     // anew, its tap served already (see NotificationTap.kept).
+    //
+    // The type, the categories and the identifier go with them: they
+    // help Android choose an activity, and it has chosen. Nothing in the
+    // app reads them. The embedding asks for the action, the data and
+    // the extras, the notifications plugin for the action, the flags and
+    // the extras, the disguise for the component. A return through the
+    // launcher or the recent apps is matched against the intent the
+    // system keeps for the task; this one is a copy.
     private fun dropExtras(intent: Intent, restored: Boolean = false) {
         intent.clipData = null
         intent.selector = null
-        intent.data = null
+        intent.setDataAndType(null, null)
+        intent.categories?.toList()?.forEach { intent.removeCategory(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) intent.identifier = null
         val replayed = restored ||
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
@@ -106,6 +117,8 @@ class MainActivity : FlutterFragmentActivity() {
             replayed = replayed,
             bytes = { parcelledSize(intent) },
             payload = { intent.getStringExtra(NotificationTap.PAYLOAD) },
+            // Always the same words: nothing the intent carries is said.
+            tooHeavy = { Log.w(LOG_TAG, "Notification tap dropped: its extras are too large") },
         )
         intent.replaceExtras(null as Bundle?)
         if (wallet == null) {
@@ -1233,6 +1246,7 @@ class MainActivity : FlutterFragmentActivity() {
         const val BIOMETRICS_CHANNEL = "gerfaut/biometrics"
         const val SCREEN_CHANNEL = "gerfaut/screen"
         const val DISGUISE_MARKER = "disguised"
+        const val LOG_TAG = "Gerfaut"
 
         // The last bucket Android put the app in while away (BackgroundHold).
         const val HOLD_PREFS = "gerfaut_background_hold"

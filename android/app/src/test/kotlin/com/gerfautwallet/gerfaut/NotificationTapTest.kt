@@ -13,8 +13,9 @@ class NotificationTapTest {
         action: String? = NotificationTap.ACTION,
         replayed: Boolean = false,
         bytes: Int = 200,
+        tooHeavy: () -> Unit = { error("said to be too heavy") },
         payload: () -> String?,
-    ) = NotificationTap.kept(action, replayed, { bytes }, payload)
+    ) = NotificationTap.kept(action, replayed, { bytes }, payload, tooHeavy)
 
     @Test
     fun aTapOnANoticeKeepsItsWallet() {
@@ -52,8 +53,23 @@ class NotificationTapTest {
 
     @Test
     fun extrasHeavierThanATapAreNotRead() {
-        assertNull(kept(bytes = NotificationTap.MOST_BYTES + 1) { error("read") })
+        assertNull(kept(bytes = NotificationTap.MOST_BYTES + 1, tooHeavy = {}) { error("read") })
         assertEquals(wallet, kept(bytes = NotificationTap.MOST_BYTES) { wallet })
+    }
+
+    // Every other case above runs with a [tooHeavy] that throws: only
+    // the weight of a tap served for the first time is told.
+    @Test
+    fun aTapDroppedForItsWeightIsToldOnce() {
+        val heavy = NotificationTap.MOST_BYTES + 1
+        var told = 0
+        var read = 0
+        assertNull(kept(bytes = heavy, tooHeavy = { told++ }) { read++; wallet })
+        assertEquals(1, told)
+        assertEquals(0, read)
+
+        assertNull(kept(action = "android.intent.action.MAIN", bytes = heavy) { wallet })
+        assertNull(kept(replayed = true, bytes = heavy) { wallet })
     }
 
     // Back from the recent apps, or remade by the system, the activity
