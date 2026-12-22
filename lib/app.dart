@@ -78,6 +78,9 @@ class _GerfautAppState extends ConsumerState<GerfautApp> {
     try {
       await bootstrap();
       if (!mounted) return;
+      // The app starts after all: its window is secure again before the
+      // calculator gives way, until the lock says what shows.
+      ref.read(lockProvider.notifier).standIn(false);
       setState(() {
         _ready = Future<void>.value();
       });

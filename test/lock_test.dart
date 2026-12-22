@@ -1040,6 +1040,37 @@ void main() {
       await tester.pump();
       expect(guard.calls, [true, false, true, true]);
     });
+
+    // Settings read again and failing put a calculator over an app that
+    // may have a wallet open on another page.
+    testWidgets('disguised, a calculator over an open wallet leaves the '
+        'window secure', (tester) async {
+      final guard = FakeWindowGuard();
+      final container = ProviderContainer(
+        retry: noRetry,
+        overrides: [
+          bridgeProvider.overrideWithValue(locked()),
+          biometricGateProvider.overrideWithValue(
+            FakeBiometrics(available: false),
+          ),
+          windowGuardProvider.overrideWithValue(guard),
+          disguiseServiceProvider.overrideWithValue(
+            FakeDisguise(disguised: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final lock = container.read(lockProvider.notifier);
+      lock.syncFromSettings(pinLock);
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.runAsync(() => lock.unlock('1234'));
+      expect(guard.secure, isTrue);
+      final before = [...guard.calls];
+
+      lock.standIn(true);
+      await tester.pump();
+      expect(guard.calls, before);
+    });
   });
 
   group('the welcome tour', () {
