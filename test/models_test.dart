@@ -736,11 +736,15 @@ void main() {
             'network': 'mainnet',
             'backend': 'electrum.example:50002',
             'cleartext': false,
+            'own_node': true,
+            'leaves_tor': false,
           },
           {
             'network': 'signet',
             'backend': 'mempool.example',
             'cleartext': true,
+            'own_node': false,
+            'leaves_tor': true,
           },
         ],
         'electrum_hosts': ['electrum.example:50002'],
@@ -751,8 +755,12 @@ void main() {
       expect(preview.backends.first.network, Network.mainnet);
       expect(preview.backends.first.backend, 'electrum.example:50002');
       expect(preview.backends.first.cleartext, isFalse);
+      expect(preview.backends.first.ownNode, isTrue);
+      expect(preview.backends.first.leavesTor, isFalse);
       expect(preview.backends.last.network, Network.signet);
       expect(preview.backends.last.cleartext, isTrue);
+      expect(preview.backends.last.ownNode, isFalse);
+      expect(preview.backends.last.leavesTor, isTrue);
       expect(preview.electrumHosts, ['electrum.example:50002']);
       expect(preview.gapLimit, 30);
     });

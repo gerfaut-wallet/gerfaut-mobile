@@ -279,6 +279,7 @@ final Map<String, _Entry> _contract = {
   ),
   'BroadcastStatus': _reads(BroadcastStatus.fromJson),
   'CachedTotals': const _Inside('WalletMeta', ['cached']),
+  'CaughtUpWallet': _reads(CaughtUpWallet.fromJson),
   'CertificateReport': _reads(CertificateReport.fromJson),
   'CertificateStatus': _reads(CertificateStatus.fromJson),
   'Condition': _reads(PolicyCondition.fromJson),

@@ -306,7 +306,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         ? '1 wallet restored'
         : '$count wallets restored';
     final settings = report.settingsApplied ? ' · settings applied' : '';
-    return '$wallets$settings${leftOutWords(_leftOut(report))}';
+    final movedUp = caughtUpWords(report.caughtUp);
+    return '$wallets$settings$movedUp${leftOutWords(_leftOut(report))}';
   }
 
   /// The wallets a restore left out because the core cannot watch them:
@@ -454,6 +455,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   _WalletRow(
                     wallet: wallet,
                     chosen: _chosen.contains(wallet.index),
+                    restoring: _chosen.isNotEmpty,
                     onChanged: wallet.outOfReach
                         ? null
                         : (chosen) => _toggle(wallet.index, chosen),
@@ -572,6 +574,10 @@ class _SettingsPanel extends StatelessWidget {
     final value = tokens.data;
     final muted = tokens.bodySmall.copyWith(color: tokens.textMuted);
     final inTheClear = backends.any((backend) => backend.cleartext);
+    final leavingTor = [
+      for (final backend in backends)
+        if (backend.leavesTor) backend.network.label,
+    ];
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(GerfautSpacing.sm + GerfautSpacing.xs),
@@ -610,6 +616,10 @@ class _SettingsPanel extends StatelessWidget {
                               TextSpan(text: backend.backend, style: value),
                               if (backend.cleartext)
                                 TextSpan(text: ' · in the clear', style: muted),
+                              if (backend.leavesTor)
+                                TextSpan(text: ' · without Tor', style: muted),
+                              if (backend.ownNode)
+                                TextSpan(text: ' · own node', style: muted),
                             ],
                           ),
                           textAlign: TextAlign.end,
@@ -650,6 +660,24 @@ class _SettingsPanel extends StatelessWidget {
               style: muted,
             ),
           ],
+          if (leavingTor.isNotEmpty) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              '${_listed(leavingTor)} '
+              '${leavingTor.length == 1 ? 'goes' : 'go'} through Tor today. '
+              "Applied, these settings show the server this phone's IP "
+              'address.',
+              style: muted,
+            ),
+          ],
+          if (backends.any((backend) => backend.ownNode)) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              'Live watch sends far more addresses to a server marked as '
+              'your own node. Apply these settings only if you run it.',
+              style: muted,
+            ),
+          ],
         ],
       ),
     );
@@ -668,6 +696,31 @@ String leftOutWords(List<String> names) => switch (names.length) {
   final count => ' · $count left out',
 };
 
+/// "Signet", "Mainnet and Signet", "Mainnet, Testnet4, and Signet".
+String _listed(List<String> names) => names.length < 3
+    ? names.join(' and ')
+    : '${names.sublist(0, names.length - 1).join(', ')}, and ${names.last}';
+
+/// " · Travel moved up to index 9", " · 2 wallets moved up", or nothing.
+String caughtUpWords(List<CaughtUpWallet> wallets) => switch (wallets) {
+  [] => '',
+  [final only] => ' · ${only.name} moved up to index ${only.lastReceiveIndex}',
+  _ => ' · ${wallets.length} wallets moved up',
+};
+
+/// Where a restore leaves the receive addresses of a wallet, when it
+/// moves them: the addresses the backup's device handed out, never
+/// offered as new again. A wallet watched already moves up with any
+/// restore, chosen or not, so nothing is said while none is under way:
+/// [restoring] is whether a wallet is chosen at all.
+String? receiveWords(BackupWalletPreview wallet, {required bool restoring}) {
+  final last = wallet.lastReceiveIndex;
+  if (last == null || !restoring) return null;
+  return wallet.alreadyWatched
+      ? 'Restoring moves its receive addresses up to index $last.'
+      : 'Its receive addresses go on after index $last.';
+}
+
 /// One wallet of the backup: a checkbox, its name, and what it is. A
 /// wallet already watched here, or one the core refuses, stays visible,
 /// unchecked and out of reach: showing what will not be done says more
@@ -677,11 +730,15 @@ class _WalletRow extends StatelessWidget {
   const _WalletRow({
     required this.wallet,
     required this.chosen,
+    required this.restoring,
     required this.onChanged,
   });
 
   final BackupWalletPreview wallet;
   final bool chosen;
+
+  /// Whether a wallet of the backup is chosen at all.
+  final bool restoring;
   final ValueChanged<bool>? onChanged;
 
   @override
@@ -750,6 +807,15 @@ class _WalletRow extends StatelessWidget {
                         padding: const EdgeInsets.only(top: GerfautSpacing.xs),
                         child: Text(
                           refused,
+                          style: tokens.label.copyWith(color: tokens.textMuted),
+                        ),
+                      ),
+                    if (receiveWords(wallet, restoring: restoring)
+                        case final words?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: GerfautSpacing.xs),
+                        child: Text(
+                          words,
                           style: tokens.label.copyWith(color: tokens.textMuted),
                         ),
                       ),
