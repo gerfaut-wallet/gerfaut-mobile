@@ -19,8 +19,11 @@ import '../widgets/fitted_text.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
+import '../widgets/section_card.dart';
+import '../widgets/strip.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/setting_switch.dart';
 import '../widgets/dialog.dart';
@@ -255,6 +258,8 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     return Scaffold(
       appBar: GerfautAppBar.text('Receive'),
       body: SafeArea(
+        // The page runs on behind the system's bar.
+        bottom: false,
         child: ReadableWidth(
           // The address page scrolls and stays out of any fade; only the
           // bounded line standing in for it fades between its states.
@@ -278,7 +283,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                   ),
                 )
               : ListView(
-                  padding: const EdgeInsets.all(GerfautSpacing.md),
+                  padding: pageInsets(context),
                   children: [
                     // A watched address has one row: nothing to filter.
                     // Waits for the wallet, so the switch never shows
@@ -511,60 +516,76 @@ class _AddressBlock extends StatelessWidget {
       fontSize: tokens.body.fontSize,
       height: 1.5,
     );
+    // Beside the code, words this large would break inside.
+    final large = largeText(context);
+    final code = Semantics(
+      button: true,
+      label: 'Enlarge the address QR code',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(GerfautRadius.lg),
+        onTap: onEnlarge,
+        child: _QrCard(address: entry.address, side: _qrSide),
+      ),
+    );
+    final origin = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        JoinedText(
+          label,
+          style: tokens.label.copyWith(color: tokens.textMuted),
+        ),
+        if (entry.derivation != null) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          Text(
+            'DERIVATION PATH',
+            style: tokens.label.copyWith(color: tokens.textMuted),
+          ),
+          const SizedBox(height: 2),
+          Text(entry.derivation!, style: tokens.data),
+        ],
+        const SizedBox(height: GerfautSpacing.sm),
+        Text(
+          'Tap the code to enlarge it.',
+          style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              button: true,
-              label: 'Enlarge the address QR code',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(GerfautRadius.lg),
-                onTap: onEnlarge,
-                child: _QrCard(address: entry.address, side: _qrSide),
-              ),
-            ),
-            const SizedBox(width: GerfautSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: tokens.label.copyWith(color: tokens.textMuted),
-                  ),
-                  if (entry.derivation != null) ...[
-                    const SizedBox(height: GerfautSpacing.sm),
-                    Text(
-                      'DERIVATION PATH',
-                      style: tokens.label.copyWith(color: tokens.textMuted),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(entry.derivation!, style: tokens.data),
-                  ],
-                  const SizedBox(height: GerfautSpacing.sm),
-                  Text(
-                    'Tap the code to enlarge it.',
-                    style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: GerfautSpacing.md),
+        // One card for the address: its code and where it comes from, and
+        // on the band at its foot the address itself, whole.
         Container(
-          padding: const EdgeInsets.all(GerfautSpacing.md),
-          decoration: BoxDecoration(
-            color: tokens.surfaceSunken,
-            borderRadius: BorderRadius.circular(GerfautRadius.sm),
-          ),
-          child: BalancedLines(
-            text: entry.address,
-            style: addressStyle,
-            child: SelectableText(entry.address, style: addressStyle),
+          decoration: SectionCard.frame(tokens),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                child: large
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          code,
+                          const SizedBox(height: GerfautSpacing.md),
+                          origin,
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          code,
+                          const SizedBox(width: GerfautSpacing.md),
+                          Expanded(child: origin),
+                        ],
+                      ),
+              ),
+              Strip(
+                place: StripPlace.foot,
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                child: GroupedAddress(entry.address, style: addressStyle),
+              ),
+            ],
           ),
         ),
         // Still the first address nobody paid, so still the one offered:
@@ -588,38 +609,33 @@ class _AddressBlock extends StatelessWidget {
         ),
         if (!oneAddress) ...[
           const SizedBox(height: GerfautSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: SecondaryButton(
-                  label: 'Next address',
-                  icon: LucideIcons.skipForward,
-                  onPressed: hasNext ? onNext : null,
-                ),
+          ActionGrid(
+            actions: [
+              RowAction(
+                label: 'Next address',
+                icon: LucideIcons.skipForward,
+                onPressed: hasNext ? onNext : null,
               ),
-              if (offset > 0) ...[
-                const SizedBox(width: GerfautSpacing.sm),
-                SecondaryButton(
+              if (offset > 0)
+                RowAction(
                   label: 'First unused',
                   icon: LucideIcons.rotateCcw,
                   onPressed: onFirst,
                 ),
-              ],
+              // With the note: the way to an address nobody was shown, for
+              // whoever would rather not use this one. Not where the screen
+              // can go no further, nor once it found none within reach.
+              if (shownBefore && hasNext && newAddress is! _NewAddressNone)
+                RowAction(
+                  label: 'New address',
+                  busyLabel: newAddress is _NewAddressSeeking
+                      ? 'New address'
+                      : null,
+                  icon: LucideIcons.plus,
+                  onPressed: onNewAddress,
+                ),
             ],
           ),
-          // With the note: the way to an address nobody was shown, for
-          // whoever would rather not use this one. Not where the screen
-          // can go no further, nor once it found none within reach.
-          if (shownBefore && hasNext && newAddress is! _NewAddressNone) ...[
-            const SizedBox(height: GerfautSpacing.sm),
-            SecondaryButton(
-              label: 'New address',
-              icon: LucideIcons.plus,
-              expand: true,
-              busy: newAddress is _NewAddressSeeking,
-              onPressed: onNewAddress,
-            ),
-          ],
           if (newAddress is _NewAddressNone) ...[
             const SizedBox(height: GerfautSpacing.sm),
             // It lands in reaction to the tap, and nothing else on the
@@ -692,45 +708,51 @@ class _QrCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(GerfautRadius.lg),
         border: Border.all(color: tokens.border),
       ),
-      child: QrImageView(
-        data: address,
-        backgroundColor: GerfautQr.background,
-        eyeStyle: const QrEyeStyle(
-          eyeShape: QrEyeShape.square,
-          color: GerfautQr.foreground,
-        ),
-        dataModuleStyle: const QrDataModuleStyle(
-          dataModuleShape: QrDataModuleShape.square,
-          color: GerfautQr.foreground,
-        ),
-        padding: EdgeInsets.zero,
-      ),
+      child: _Code(address: address),
     );
   }
 }
 
-/// The QR code at a size a camera reads from across a table, on a
-/// white card over the dimmed page. A tap anywhere, Escape or back
-/// closes it.
+class _Code extends StatelessWidget {
+  const _Code({required this.address});
+
+  final String address;
+
+  @override
+  Widget build(BuildContext context) => QrImageView(
+    data: address,
+    backgroundColor: GerfautQr.background,
+    eyeStyle: const QrEyeStyle(
+      eyeShape: QrEyeShape.square,
+      color: GerfautQr.foreground,
+    ),
+    dataModuleStyle: const QrDataModuleStyle(
+      dataModuleShape: QrDataModuleShape.square,
+      color: GerfautQr.foreground,
+    ),
+    padding: EdgeInsets.zero,
+  );
+}
+
+/// The QR code at a size a camera reads from across a table, its address
+/// under it, both on one white sheet in either theme: on the dimmed page
+/// the address was written across whatever lay behind it. A tap anywhere,
+/// Escape or back closes it.
 class _QrDialog extends StatelessWidget {
   const _QrDialog({required this.address});
 
   final String address;
 
+  /// How much of the sheet's width the code takes. What is left on each
+  /// side is an eighth: four modules or more for any address, the white a
+  /// scanner needs to find the edges.
+  static const double _share = 0.75;
+
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    // The lines under the code keep their room: the address, up to
-    // three lines, and the way out.
-    const under = 160.0;
-    final side = max(
-      120.0,
-      min(size.width, size.height - under) - 2 * GerfautSpacing.xl,
-    );
-    final addressStyle = GerfautTokens.dark.data.copyWith(
-      color: GerfautTokens.dark.text,
-      decoration: TextDecoration.none,
-    );
+    final style = GerfautTokens.light;
+    final width =
+        MediaQuery.sizeOf(context).shortestSide - 2 * GerfautSpacing.md;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -744,38 +766,59 @@ class _QrDialog extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => Navigator.of(context).pop(),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _QrCard(address: address, side: side),
-                  const SizedBox(height: GerfautSpacing.md),
-                  // The address under its code, whole, as on the desktop
-                  // app: whoever scans it can compare both ends with
-                  // what their screen shows.
-                  SizedBox(
-                    width: side,
-                    child: BalancedLines(
-                      text: address,
-                      style: addressStyle,
-                      alignment: Alignment.center,
-                      child: Text(
-                        address,
-                        textAlign: TextAlign.center,
-                        style: addressStyle,
+            child: SafeArea(
+              minimum: const EdgeInsets.all(GerfautSpacing.md),
+              child: Center(
+                child: Container(
+                  width: width,
+                  padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
+                  decoration: BoxDecoration(
+                    color: GerfautQr.background,
+                    borderRadius: BorderRadius.circular(GerfautRadius.lg),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // The lines under it come first: a long address in
+                      // large text takes from the code, not off the screen.
+                      Flexible(
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: FractionallySizedBox(
+                            widthFactor: _share,
+                            heightFactor: _share,
+                            child: _Code(address: address),
+                          ),
+                        ),
                       ),
-                    ),
+                      // The address under its code, whole, as on the desktop
+                      // app: whoever scans it can compare both ends with
+                      // what their screen shows.
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: GerfautSpacing.md,
+                        ),
+                        child: GroupedAddress(
+                          address,
+                          style: style.data.copyWith(
+                            color: style.text,
+                            decoration: TextDecoration.none,
+                          ),
+                          selectable: false,
+                          centered: true,
+                        ),
+                      ),
+                      const SizedBox(height: GerfautSpacing.md),
+                      Text(
+                        'Tap anywhere to close',
+                        style: style.bodySmall.copyWith(
+                          color: style.textMuted,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: GerfautSpacing.md),
-                  Text(
-                    'Tap anywhere to close',
-                    // The line sits on the dimmed barrier in both themes:
-                    // the dark theme's text is the one that reads on it.
-                    style: GerfautTokens.dark.bodySmall.copyWith(
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -936,82 +979,55 @@ class _AddressCardState extends State<_AddressCard> {
         : widget.capped
         ? 'The first $_listedCap addresses have all been used.'
         : 'Every address in this list has been used.';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: GerfautSpacing.md),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(GerfautRadius.lg),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Register(
+      head: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: GerfautSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      widget.title.toUpperCase(),
-                      style: tokens.label.copyWith(color: tokens.textMuted),
-                    ),
-                    if (rows.isNotEmpty) ...[
-                      const SizedBox(width: GerfautSpacing.xs),
-                      CountBadge(count: rows.length),
-                    ],
-                  ],
-                ),
-                if (widget.hint != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.hint!,
-                    style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-                  ),
-                ],
+          Row(
+            children: [
+              Text(
+                widget.title.toUpperCase(),
+                style: tokens.label.copyWith(color: tokens.textMuted),
+              ),
+              if (rows.isNotEmpty) ...[
+                const SizedBox(width: GerfautSpacing.xs),
+                CountBadge(count: rows.length),
               ],
-            ),
-          ),
-          const SizedBox(height: GerfautSpacing.sm),
-          if (empty != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: GerfautSpacing.md,
-              ),
-              child: Text(
-                empty,
-                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-              ),
-            )
-          else
-            for (final row in shown) ...[
-              Divider(height: 1, thickness: 1, color: tokens.border),
-              _AddressRowTile(
-                row: row,
-                network: widget.network,
-                indexSlot: indexSlot,
-              ),
             ],
-          if (listed.length > _collapsedRows) ...[
-            Divider(height: 1, thickness: 1, color: tokens.border),
-            Padding(
-              padding: const EdgeInsets.only(
-                left: GerfautSpacing.sm,
-                top: GerfautSpacing.xs,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: DisclosureButton(
-                  label: _expanded ? 'Show less' : 'Show all ${listed.length}',
-                  open: _expanded,
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                ),
-              ),
+          ),
+          if (widget.hint != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              widget.hint!,
+              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
             ),
           ],
         ],
       ),
+      rows: [
+        if (empty != null)
+          Padding(
+            padding: const EdgeInsets.all(GerfautSpacing.md),
+            child: Text(
+              empty,
+              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+            ),
+          )
+        else
+          for (final row in shown)
+            _AddressRowTile(
+              row: row,
+              network: widget.network,
+              indexSlot: indexSlot,
+            ),
+      ],
+      foot: listed.length > _collapsedRows
+          ? DisclosureButton(
+              label: _expanded ? 'Show less' : 'Show all ${listed.length}',
+              open: _expanded,
+              onPressed: () => setState(() => _expanded = !_expanded),
+            )
+          : null,
     );
   }
 }
@@ -1079,18 +1095,24 @@ class _AddressRowTile extends StatelessWidget {
               style: tokens.figureOf(color: tokens.textMuted),
             ),
           ),
+          // What became of the address stands under it, at the same place
+          // on every row, whatever the row holds beside it.
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
               children: [
                 AddressChip(value: row.address, head: 8, tail: 6),
-                if (row.reused) const ReusedMark(),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: GerfautSpacing.sm,
+                  children: [
+                    AddressStatePill(used: row.used),
+                    if (row.reused) const ReusedMark(),
+                  ],
+                ),
               ],
             ),
           ),
-          const SizedBox(width: GerfautSpacing.sm),
-          AddressStatePill(used: row.used),
           const SizedBox(width: GerfautSpacing.sm),
           if (row.balanceSats > 0)
             StackedAmount(sats: row.balanceSats, network: network)

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -415,7 +414,7 @@ void main() {
       expect(find.text('Next address'), findsNothing);
     });
 
-    testWidgets('the address wraps into lines of the same length', (
+    testWidgets('the address wraps between groups of four, lines level', (
       tester,
     ) async {
       const address = 'tb1qa3658sv7ndr9mkcwqy52g39snc70j5xdleavm0';
@@ -438,19 +437,17 @@ void main() {
               ),
             )
             .renderEditable;
-        final glyph = editable
-            .getBoxesForSelection(
-              const TextSelection(baseOffset: 0, extentOffset: 1),
-            )
-            .single
-            .toRect()
-            .width;
-        return [
-          for (final box in editable.getBoxesForSelection(
-            const TextSelection(baseOffset: 0, extentOffset: address.length),
-          ))
-            (box.toRect().width / glyph).round(),
-        ];
+        final tops = <double, int>{};
+        for (var i = 0; i < address.length; i++) {
+          final top = editable
+              .getBoxesForSelection(
+                TextSelection(baseOffset: i, extentOffset: i + 1),
+              )
+              .first
+              .top;
+          tops[top] = (tops[top] ?? 0) + 1;
+        }
+        return tops.values.toList();
       }
 
       tester.view.physicalSize = const Size(480, 3600);
@@ -458,21 +455,32 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
-      // Two halves, not a full line and a stray tail.
-      expect(lines(), [21, 21]);
-      // The text itself is the whole address, for selection and speech.
+      // Whole groups on each line, and no stray tail.
+      expect(lines(), [16, 16, 10]);
+      // The text itself is the whole address, for selection and speech:
+      // the gaps between the groups are no characters of it.
       expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        tester
+            .widget<SelectableText>(find.byType(SelectableText))
+            .textSpan!
+            .toPlainText(),
         address,
       );
+
+      // Room for six groups but not for the gap after the sixth, which
+      // shows nothing: two lines, not three.
+      tester.view.physicalSize = const Size(518, 3600);
+      await tester.pumpAndSettle();
+      expect(lines(), [24, 18]);
 
       // At twice the text size, more lines, still level.
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
       final scaled = lines();
-      expect(scaled.length, greaterThan(2));
-      expect(scaled.reduce(min), greaterThanOrEqualTo(scaled.reduce(max) - 2));
+      expect(scaled.length, greaterThan(3));
+      expect(scaled.take(scaled.length - 1).toSet(), hasLength(1));
+      expect(scaled.first % 4, 0);
     });
 
     testWidgets('the copy toast stays dark in the dark theme', (tester) async {
@@ -592,17 +600,25 @@ void main() {
             .first,
       );
       expect((card.decoration! as BoxDecoration).color, GerfautQr.background);
+      // The white around it is wide enough for a scanner to find its
+      // edges: four modules, of the 25 an address takes at the least.
+      final sheet = tester.getRect(find.byWidget(card));
+      final code = tester.getRect(find.byType(QrImageView).last);
+      final quiet = 4 * code.width / 25;
+      expect(code.left - sheet.left, greaterThanOrEqualTo(quiet));
+      expect(sheet.right - code.right, greaterThanOrEqualTo(quiet));
+      expect(code.top - sheet.top, greaterThanOrEqualTo(quiet));
       // Under it, the address in full, in mono: both ends to compare.
       final under = tester
           .widgetList<Text>(find.byType(Text))
           .where(
             (text) =>
                 text.style?.fontFamily == GerfautFonts.data &&
-                text.style?.color == GerfautTokens.dark.text,
+                text.style?.color == GerfautTokens.light.text,
           )
           .toList();
       expect(under, hasLength(1));
-      expect(under.single.data, 'tb1qexample');
+      expect(under.single.textSpan!.toPlainText(), 'tb1qexample');
 
       await tester.tap(find.text('Tap anywhere to close'));
       await tester.pumpAndSettle();
@@ -615,6 +631,38 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
+    });
+
+    testWidgets('the large code leaves a long address its room in large text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final address = 'bc1p${'q9x8' * 14}zz';
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+        addresses: {
+          'w1': [AddressEntry(index: 0, address: address, used: false)],
+        },
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(QrImageView));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(QrImageView));
+      await tester.pumpAndSettle();
+
+      // The code gives way: every line under it stays on the screen.
+      final close = tester.getRect(find.text('Tap anywhere to close'));
+      expect(close.bottom, lessThanOrEqualTo(640));
+      final code = tester.getRect(find.byType(QrImageView).last);
+      expect(code.top, greaterThanOrEqualTo(0));
+      expect(tester.takeException(), isNull);
     });
   });
 
