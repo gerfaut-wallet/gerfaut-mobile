@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A backup whose wallets are all watched already can still bring their receive addresses up to where the other device went, with "Update receive addresses". No wallet is added twice, and nothing else about them changes. When there is nothing to update, the screen says so instead of showing a button that cannot be pressed.
 - "Report a problem" in Settings › About now opens gerfaut-wallet.com/issues/android, which leads to the issues of this repository.
 - The built-in Tor is arti 0.49, which brings SQLite 3.54.
+- Through Tor, live watch, syncs, broadcasts, the price and the update check each use a circuit of their own, and every broadcast takes a new one. Before, the price and the update check could leave Tor by the same relay, which then saw both. All your wallets still sync over the same circuit. With your own Tor, this works as long as it separates connections by SOCKS username and password, which Tor does by default.
 - When one wallet cannot be read, the balance widget still shows the total of the others and counts that one among the wallets not synced yet.
 
 ### Removed
@@ -37,6 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a very active watched address, an older transaction you had loaded could leave the list at the next sync. It stays now. The balance was right all along.
 - When Gerfaut wears its calculator disguise and cannot start, you can take a screenshot of the calculator, as you can when the app is locked. The window is protected again before a wallet shows.
 - On a wallet that watches a single address, the list of transactions could skip some of them, without "Load older transactions" to bring them back, when more than a thousand had been confirmed since the last sync. The list now stops where the sync did, and "Load older transactions" reads the rest. A wallet that already has such a gap shows its whole history again once you remove it and add it back.
+- Through Tor, the price from mempool.space, and its history for the charts, now come from its `.onion` address. Its site left most Tor exit relays without an answer, so the price often stayed missing. Without Tor, nothing changes.
+- When a Tor circuit fails, or stays silent for 15 seconds, the built-in Tor tries once more on another one, whatever the server. Before, it only did so for a `.onion` server, after 30 seconds of silence, and one bad relay was enough for the price or the update check to fail.
 
 ### Security
 
