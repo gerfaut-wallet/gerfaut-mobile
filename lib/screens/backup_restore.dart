@@ -453,7 +453,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               children: [
                 for (final (position, wallet) in preview.wallets.indexed) ...[
                   if (position > 0)
-                    Divider(height: 1, thickness: 1, color: tokens.border),
+                    Divider(height: 1, thickness: 1, color: tokens.rule),
                   _WalletRow(
                     wallet: wallet,
                     chosen: _chosen.contains(wallet.index),
