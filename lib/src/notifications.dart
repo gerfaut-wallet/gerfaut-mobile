@@ -1,6 +1,7 @@
 // Local notifications: what Gerfaut says when a sync finds a
-// transaction it had not seen. Composed by the core, posted by the
-// platform, and sent nowhere: the only traffic is the sync itself.
+// transaction it had not seen, or when a timelock gets near. Composed by
+// the core, posted by the platform, and sent nowhere: the only traffic
+// is the sync itself.
 
 import 'dart:async';
 
@@ -14,6 +15,7 @@ import 'live.dart';
 import 'models.dart';
 import 'state.dart';
 import 'prefs.dart';
+import 'timelocks.dart';
 
 /// Posts notifications on this device. Widget tests substitute a
 /// recording fake so no test ever reaches the platform.
@@ -30,7 +32,7 @@ abstract class NotificationService {
   Future<void> show(int id, String title, String body, {String? walletId});
 
   /// Whether what is posted reaches the user right now: the app's
-  /// notifications allowed, and its transactions channel not silenced.
+  /// notifications allowed, and the one channel it posts on not silenced.
   /// Both are changed in the system settings, behind the app's back.
   Future<bool> deliverable();
 
@@ -42,10 +44,14 @@ abstract class NotificationService {
   Future<void> cancelForWallet(String walletId);
 }
 
-/// The one channel Gerfaut posts on; the user tunes or silences it
-/// from the system settings.
+/// The one channel Gerfaut posts on, transactions and timelocks alike;
+/// the user tunes or silences it from the system settings. One, so that
+/// a single line in the settings says when nothing gets through, and
+/// Live waits for a single answer. Its id is from before the timelocks:
+/// another would leave behind what the user set on this one. The name is
+/// updated in place, and is the one LiveService.kt gives it.
 const String transactionsChannelId = 'transactions';
-const String _transactionsChannelName = 'Transactions';
+const String _transactionsChannelName = 'Transactions and timelocks';
 
 /// The wallets the user opens by tapping one of the app's notices.
 ///
@@ -265,7 +271,9 @@ int noticeId(String key) {
 /// included, or the news that it is not coming takes the place of the
 /// arrival; a payment between two watched wallets is said in each. The
 /// line that counts the rest of a wallet's sync takes the place of the
-/// last one, and so does the line that says more is waiting.
+/// last one, and so does the line that says more is waiting. A timelock
+/// takes the place of the last one said of its wallet, and of no
+/// transaction.
 int postedId(TxNotice notice) {
   final payment = notice.payment;
   if (payment != null) {
@@ -273,9 +281,27 @@ int postedId(TxNotice notice) {
   }
   final walletId = notice.walletId;
   if (walletId == null) return noticeId('waiting:${notice.kind.id}');
-  return noticeId(
-    notice.kind == NoticeKind.dropped ? 'gone:$walletId' : 'more:$walletId',
-  );
+  return noticeId(switch (notice.kind) {
+    NoticeKind.transaction => 'more:$walletId',
+    NoticeKind.dropped => 'gone:$walletId',
+    NoticeKind.timelock => 'timelock:$walletId',
+  });
+}
+
+/// Posts [notices] in order, each in the place of the one before it
+/// ([postedId]) and marked with its wallet.
+Future<void> postNotices(
+  NotificationService service,
+  List<TxNotice> notices,
+) async {
+  for (final notice in notices) {
+    await service.show(
+      postedId(notice),
+      notice.title,
+      notice.body,
+      walletId: notice.payment?.walletId ?? notice.walletId,
+    );
+  }
 }
 
 /// The title of a notice said without the core: the app's name.
@@ -345,14 +371,7 @@ class NewTxAnnouncer {
     } catch (_) {
       notices = fallbackNotices(txs);
     }
-    for (final notice in notices) {
-      await service.show(
-        postedId(notice),
-        notice.title,
-        notice.body,
-        walletId: notice.payment?.walletId ?? notice.walletId,
-      );
-    }
+    await postNotices(service, notices);
   }
 }
 
@@ -372,16 +391,41 @@ Future<void> announceFromVault(
   final settings = await bridge.getSettings();
   final shared = settings.preferences;
   if (!shared.notifyNewTx || await isDisguised()) return;
-  await NewTxAnnouncer(service, bridge).announce(
-    claimed,
-    NoticeContext(
-      names: await _namesOr(bridge.listWallets),
-      unit: shared.unit,
-      masked: shared.masked,
-      details: AppPrefs(settings.appPrefs).notifyDetails,
-    ),
-  );
+  await NewTxAnnouncer(
+    service,
+    bridge,
+  ).announce(claimed, await _contextFromVault(bridge, settings));
 }
+
+/// Says the timelocks due, from a background isolate, under the rules of
+/// [announceFromVault]. The core hands each out once: while the notice
+/// is off, the app disguised or its notifications refused by the system,
+/// it is not asked, and what is due waits.
+Future<void> announceTimelocksFromVault(
+  GerfautBridge bridge,
+  NotificationService service, {
+  required Future<bool> Function() isDisguised,
+}) async {
+  final settings = await bridge.getSettings();
+  if (!settings.preferences.notifyTimelocks) return;
+  if (!await service.deliverable()) return;
+  final context = await _contextFromVault(bridge, settings);
+  // Asked last: nothing comes between the answer and the core.
+  if (await isDisguised()) return;
+  await postNotices(service, await bridge.timelockNotices(context));
+}
+
+/// What a notice may say, read from the vault by an isolate that has no
+/// screen to ask.
+Future<NoticeContext> _contextFromVault(
+  GerfautBridge bridge,
+  Settings settings,
+) async => NoticeContext(
+  names: await _namesOr(bridge.listWallets),
+  unit: settings.preferences.unit,
+  masked: settings.preferences.masked,
+  details: AppPrefs(settings.appPrefs).notifyDetails,
+);
 
 /// The name of each wallet, by id, or none when the list cannot be read:
 /// what was claimed is said all the same, under the app's name, which
@@ -435,7 +479,50 @@ class SyncAnnouncer {
 
   final Ref _ref;
 
+  /// Says what the syncs behind [reports] found, then the timelocks due.
   Future<void> announce(List<SyncReport> reports) async {
+    await _transactions(reports);
+    await timelocks();
+  }
+
+  /// Says the timelocks due now. The core hands each out once: while
+  /// nothing may be posted it is not asked, and what is due waits.
+  Future<void> timelocks() async {
+    if (!_ref.read(notifyTimelocksProvider)) return;
+    try {
+      final service = _ref.read(notificationServiceProvider);
+      if (!await service.deliverable()) return;
+      final context = await _context();
+      // Read last: nothing comes between the answer and the core. Before
+      // the platform has said which face the app wears, it wears the
+      // disguise.
+      final face = _ref.read(disguiseProvider);
+      if (!face.loaded || face.disguised) return;
+      await postNotices(
+        service,
+        await _ref.read(bridgeProvider).timelockNotices(context),
+      );
+    } catch (_) {
+      // A notification that cannot be posted is not a failed sync.
+    }
+  }
+
+  /// What a notice may say, from what the screens hold. The choice of
+  /// details is read from the vault in the same pass as the notices
+  /// themselves: a notice on means it is in.
+  Future<NoticeContext> _context() async {
+    final listed = _ref.read(walletsProvider).value;
+    return NoticeContext(
+      names: await _namesOr(
+        () async => listed ?? await _ref.read(bridgeProvider).listWallets(),
+      ),
+      unit: _ref.read(unitProvider),
+      masked: _ref.read(maskedProvider),
+      details: _ref.read(notifyDetailsProvider),
+    );
+  }
+
+  Future<void> _transactions(List<SyncReport> reports) async {
     if (reports.isEmpty) return;
     final List<LiveTx> claimed;
     try {
@@ -451,23 +538,9 @@ class SyncAnnouncer {
     // everything the disguise hides.
     if (_ref.read(disguiseProvider).disguised) return;
     try {
-      final listed = _ref.read(walletsProvider).value;
-      final names = await _namesOr(
-        () async => listed ?? await _ref.read(bridgeProvider).listWallets(),
-      );
-      // The choice of details is read from the vault in the same pass
-      // as the notice itself: a notice on means it is in.
       await _ref
           .read(newTxAnnouncerProvider)
-          .announce(
-            claimed,
-            NoticeContext(
-              names: names,
-              unit: _ref.read(unitProvider),
-              masked: _ref.read(maskedProvider),
-              details: _ref.read(notifyDetailsProvider),
-            ),
-          );
+          .announce(claimed, await _context());
     } catch (_) {
       // A notification that cannot be posted is not a failed sync.
     }
@@ -480,18 +553,26 @@ final syncAnnouncerProvider = Provider<SyncAnnouncer>(
 
 // --- preferences -------------------------------------------------------
 
-class NotifyNewTxNotifier extends Notifier<bool> {
+/// The switch of one kind of notice, one of the preferences both apps
+/// keep. What looks for them in the background serves every kind: it
+/// follows them all, and stops with the last one.
+abstract class NoticeNotifier extends Notifier<bool> {
+  bool heldIn(Preferences preferences);
+
+  PreferencesChange changeTo(bool on);
+
   @override
-  bool build() => ref.watch(preferencesProvider.select((p) => p.notifyNewTx));
+  bool build() => ref.watch(preferencesProvider.select(heldIn));
 
   /// Turning it on asks the system first; a refusal leaves it off and
   /// is said on screen rather than pretended away.
   Future<void> set(bool on) async {
     if (on) {
-      final granted = await ref
-          .read(notificationServiceProvider)
-          .requestPermission();
-      ref.read(notificationsRefusedProvider.notifier).put(!granted);
+      final service = ref.read(notificationServiceProvider);
+      final refused = ref.read(notificationsRefusedProvider.notifier);
+      final granted = await service.requestPermission();
+      // Allowed, the one channel may still be silenced.
+      refused.put(!granted || !await service.deliverable());
       if (!granted) return;
     }
     // Read before the change: it rebuilds this notifier, whose ref
@@ -501,9 +582,9 @@ class NotifyNewTxNotifier extends Notifier<bool> {
     final live = ref.read(liveProvider.notifier);
     final writes = ref.read(vaultWritesProvider);
     final preferences = ref.read(preferencesProvider.notifier);
-    final before = preferences.stored.notifyNewTx;
-    final shown = await preferences.offer(PreferencesChange(notifyNewTx: on));
-    final notifying = preferences.stored.notifyNewTx;
+    final before = preferences.stored.notifies;
+    final shown = await preferences.offer(changeTo(on));
+    final notifying = preferences.stored.notifies;
     await followTheVault(
       writes,
       scheduler,
@@ -514,6 +595,14 @@ class NotifyNewTxNotifier extends Notifier<bool> {
       cadence: cadence.stored,
     );
   }
+}
+
+class NotifyNewTxNotifier extends NoticeNotifier {
+  @override
+  bool heldIn(Preferences preferences) => preferences.notifyNewTx;
+
+  @override
+  PreferencesChange changeTo(bool on) => PreferencesChange(notifyNewTx: on);
 
   /// Reads again whether Android lets the notices through, each time the
   /// app comes back: a long press on a notice silences its channel, and
@@ -523,7 +612,7 @@ class NotifyNewTxNotifier extends Notifier<bool> {
   /// waits for them (see [LiveController.resume]).
   Future<void> checkSystem() async {
     final refused = ref.read(notificationsRefusedProvider.notifier);
-    if (!state) {
+    if (!ref.read(noticesOnProvider)) {
       refused.put(false);
       return;
     }
@@ -541,6 +630,38 @@ class NotifyNewTxNotifier extends Notifier<bool> {
 /// The new-transaction notice, one of the preferences both apps keep.
 final notifyNewTxProvider = NotifierProvider<NotifyNewTxNotifier, bool>(
   NotifyNewTxNotifier.new,
+);
+
+class NotifyTimelocksNotifier extends NoticeNotifier {
+  @override
+  bool heldIn(Preferences preferences) => preferences.notifyTimelocks;
+
+  @override
+  PreferencesChange changeTo(bool on) => PreferencesChange(notifyTimelocks: on);
+
+  /// The core lists the alerts only while something asks for them, this
+  /// notice among them: they are read again once the vault has it, and
+  /// what is near already is said at once.
+  @override
+  Future<void> set(bool on) async {
+    final container = ref.container;
+    await super.set(on);
+    if (!ref.mounted) return;
+    container.invalidate(timelockAlertsProvider);
+    if (on) unawaited(container.read(syncAnnouncerProvider).timelocks());
+  }
+}
+
+/// The notice of a timelock near, or open: the other preference of the
+/// two apps that posts.
+final notifyTimelocksProvider = NotifierProvider<NotifyTimelocksNotifier, bool>(
+  NotifyTimelocksNotifier.new,
+);
+
+/// Whether any notice is on, and so whether anything is worth looking
+/// for in the background.
+final noticesOnProvider = Provider<bool>(
+  (ref) => ref.watch(preferencesProvider.select((p) => p.notifies)),
 );
 
 class NotifyDetailsNotifier extends VaultPrefNotifier<bool> {
@@ -562,7 +683,7 @@ final notificationsRefusedProvider = NotifierProvider<Slot<bool>, bool>(
   () => Slot(false),
 );
 
-/// How Gerfaut looks for transactions while it is off screen. What the
+/// How Gerfaut looks at the chain while it is off screen. What the
 /// preference stores is [stored]: the seconds of a periodic check, or
 /// `live`.
 enum BackgroundCheck {
@@ -615,7 +736,7 @@ class BackgroundCheckNotifier extends VaultPrefNotifier<BackgroundCheck> {
       live,
       shown: shown,
       moved: stored != before,
-      notifying: preferences.stored.notifyNewTx,
+      notifying: preferences.stored.notifies,
       cadence: stored,
     );
     return shown;
@@ -673,8 +794,8 @@ final backgroundSchedulerProvider = Provider<BackgroundScheduler>(
   (ref) => registerBackgroundCheck,
 );
 
-/// Brings the task in line with both preferences: it runs at the chosen
-/// cadence only while the notice is on, so nothing is fetched for
+/// Brings the task in line with the preferences: it runs at the chosen
+/// cadence only while a notice is on, so nothing is fetched for
 /// nothing. Both values are passed in, and the scheduler with them — a
 /// notifier that read them back through its own provider would be
 /// reading itself.

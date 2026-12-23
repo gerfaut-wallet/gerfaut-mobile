@@ -275,6 +275,34 @@ abstract class GerfautBridge {
   /// slots, so the list of one network reorders without moving another
   /// network's wallets.
   Future<void> reorderWallets(List<String> ids);
+
+  /// Changes some of the timelock alerts, and answers them all as the
+  /// vault holds them. They are read with [getSettings].
+  Future<TimelockAlerts> setTimelockSettings(TimelockAlertsChange change);
+
+  /// Gives one wallet timelock alerts of its own, or has it follow the
+  /// settings again, by the default.
+  Future<void> setWalletTimelockAlerts(String id, WalletTimelockAlerts alerts);
+
+  /// The ids of the wallets of [network] with a timelock, in the order
+  /// of the list.
+  Future<List<String>> walletsWithTimelocks(Network network);
+
+  /// The wallets of [network] whose timelocks are near or open, the most
+  /// pressing first, the muted ones included. Empty while the mark, the
+  /// move to the top and the notice are all off.
+  Future<List<TimelockAlert>> timelockAlerts(Network network);
+
+  /// Mutes the timelock alert of a wallet until the next thing worth
+  /// saying of it, or brings it back.
+  Future<void> muteTimelockAlert(String id, bool muted);
+
+  /// The timelocks to announce now, ready to post, in the core's words,
+  /// off the same budget as [liveNotices]. What it answers is recorded
+  /// as said and never answered again, to any isolate: ask only when it
+  /// can be posted, neither disguised nor refused by the system, and
+  /// post it all. Empty while [Preferences.notifyTimelocks] is off.
+  Future<List<TxNotice>> timelockNotices(NoticeContext context);
   Future<void> removeWallet(String id);
   Future<Settings> getSettings();
   Future<void> setActiveNetwork(Network network);
@@ -675,6 +703,54 @@ class RustBridge implements GerfautBridge {
   @override
   Future<void> reorderWallets(List<String> ids) async {
     _ok(await rust.reorderWallets(ids: ids));
+  }
+
+  @override
+  Future<TimelockAlerts> setTimelockSettings(
+    TimelockAlertsChange change,
+  ) async {
+    final raw = await rust.setTimelockSettings(
+      changeJson: jsonEncode(change.toJson()),
+    );
+    return TimelockAlerts.fromJson(_object(raw));
+  }
+
+  @override
+  Future<void> setWalletTimelockAlerts(
+    String id,
+    WalletTimelockAlerts alerts,
+  ) async {
+    _ok(
+      await rust.setWalletTimelockAlerts(
+        id: id,
+        alertsJson: jsonEncode(alerts.toJson()),
+      ),
+    );
+  }
+
+  @override
+  Future<List<String>> walletsWithTimelocks(Network network) async {
+    final raw = await rust.walletsWithTimelocks(network: network.id);
+    return [for (final id in _decode(raw) as List) id as String];
+  }
+
+  @override
+  Future<List<TimelockAlert>> timelockAlerts(Network network) async {
+    final raw = await rust.timelockAlerts(network: network.id);
+    return _list(raw).map(TimelockAlert.fromJson).toList();
+  }
+
+  @override
+  Future<void> muteTimelockAlert(String id, bool muted) async {
+    _ok(await rust.muteTimelockAlert(id: id, muted: muted));
+  }
+
+  @override
+  Future<List<TxNotice>> timelockNotices(NoticeContext context) async {
+    final raw = await rust.timelockNotices(
+      contextJson: jsonEncode(context.toJson()),
+    );
+    return _list(raw).map(TxNotice.fromJson).toList();
   }
 
   @override

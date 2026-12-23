@@ -379,6 +379,99 @@ void main() {
     });
   });
 
+  group('the service says the timelocks due', () {
+    TxNotice due() => const TxNotice(
+      title: 'Cold storage',
+      body: 'Recovery opens in about 12 days',
+      kind: NoticeKind.timelock,
+      walletId: 'w1',
+    );
+    final timelocksOn = kPreferences.copyWith(notifyTimelocks: true);
+
+    test('once a wallet has synced, with that notice alone on', () async {
+      final service = _Service(_bridge(preferences: timelocksOn));
+      await service.runner.run();
+      expect(service.bridge.liveStartCalls, 1);
+      service.bridge.timelocksDue = [due()];
+
+      service.bridge.liveController.add(LiveWalletSynced(_report()));
+      await service.settle();
+      await service.settle();
+      expect(service.notifications.posted.map((notice) => notice.body), [
+        'Recovery opens in about 12 days',
+      ]);
+      expect(service.notifications.postedFor, ['w1']);
+
+      service.bridge.liveController.add(LiveWalletSynced(_report()));
+      await service.settle();
+      await service.settle();
+      expect(service.notifications.posted, hasLength(1));
+    });
+
+    test('at a heartbeat, once an hour while nothing syncs', () async {
+      final service = _Service(_bridge(preferences: timelocksOn));
+      await service.runner.run();
+      await service.send('tick');
+      await service.settle();
+      final asked = service.bridge.timelockAsks.length;
+
+      service.now = service.now.add(const Duration(minutes: 30));
+      await service.send('tick');
+      await service.settle();
+      expect(service.bridge.timelockAsks, hasLength(asked));
+
+      service.bridge.timelocksDue = [due()];
+      service.now = service.now.add(const Duration(minutes: 31));
+      await service.send('tick');
+      await service.settle();
+      expect(service.bridge.timelockAsks, hasLength(asked + 1));
+      expect(service.notifications.posted, hasLength(1));
+    });
+
+    test('in full when the service stops meanwhile', () async {
+      final service = _Service(_bridge(preferences: timelocksOn));
+      await service.runner.run();
+      final posting = Completer<void>();
+      service.notifications.posting = posting.future;
+      service.bridge.timelocksDue = [due()];
+      service.bridge.liveController.add(LiveWalletSynced(_report()));
+      await service.settle();
+      await service.settle();
+
+      // Handed out by the core, not posted yet: the service may not end.
+      var stopped = false;
+      final stopping = service.runner
+          .stop(revert: false)
+          .whenComplete(() => stopped = true);
+      await service.settle();
+      expect(stopped, isFalse);
+
+      posting.complete();
+      await stopping;
+      expect(service.notifications.posted, hasLength(1));
+    });
+
+    test('never disguised, nor with their notice off', () async {
+      for (final (disguised, preferences) in [
+        (true, timelocksOn),
+        (false, _alertsOn),
+      ]) {
+        final service = _Service(
+          _bridge(preferences: preferences),
+          disguised: disguised,
+        );
+        await service.runner.run();
+        service.bridge.timelocksDue = [due()];
+        service.bridge.liveController.add(LiveWalletSynced(_report()));
+        await service.settle();
+        await service.send('tick');
+        await service.settle();
+        expect(service.bridge.timelockAsks, isEmpty);
+        expect(service.notifications.posted, isEmpty);
+      }
+    });
+  });
+
   group('the service starts, ticks and stops', () {
     // The wake-lock tests run on the test clock: the windows are seconds
     // long, as in the app, and no machine's load can stretch one past
@@ -2122,6 +2215,30 @@ void main() {
       expect(container.read(backgroundCheckProvider), BackgroundCheck.live);
       // The notice itself stays on: it is the system that stops it.
       expect(container.read(notifyNewTxProvider), isTrue);
+    });
+
+    test('one notice turned off starts nothing for the other', () async {
+      final bridge = _bridge();
+      final platform = FakeLivePlatform(running: true, wanted: true);
+      final notices = FakeNotifications()..deliverableNow = false;
+      const both = PreferencesChange(notifyNewTx: true, notifyTimelocks: true);
+      bridge.preferences = both.applyTo(bridge.preferences);
+      final container = withNotices(bridge, platform, notices);
+      holdPreferences(container, both);
+      await comeBack(container);
+
+      await container.read(notifyNewTxProvider.notifier).set(false);
+      expect(platform.calls, isNot(contains('start')));
+      expect(platform.held, isTrue);
+    });
+
+    test('turned on over a silenced channel, a notice says so', () async {
+      final notices = FakeNotifications()..deliverableNow = false;
+      final platform = FakeLivePlatform();
+      final container = withNotices(_bridge(), platform, notices);
+      await container.read(notifyTimelocksProvider.notifier).set(true);
+      expect(container.read(notificationsRefusedProvider), isTrue);
+      expect(platform.calls, isNot(contains('start')));
     });
 
     test('let through again, Live starts again by itself', () async {

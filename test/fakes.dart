@@ -38,6 +38,7 @@ const kPreferences = Preferences(
   fiatCurrency: FiatCurrency('eur'),
   priceSource: PriceSource.mempoolSpace,
   notifyNewTx: false,
+  notifyTimelocks: false,
   explorerAck: false,
 );
 
@@ -459,6 +460,7 @@ WalletMeta makeMeta({
   int gapLimit = 20,
   SyncStamp? lastSync,
   bool livePinned = false,
+  WalletTimelockAlerts timelockAlerts = const WalletTimelockAlerts(),
   WalletKind kind = const DescriptorsKind(
     external: 'wpkh(tpub.../0/*)#checksum',
     internal: 'wpkh(tpub.../1/*)#checksum',
@@ -478,6 +480,40 @@ WalletMeta makeMeta({
     cachedBalance: makeBalance(totalSats),
     cachedTxCount: 0,
     livePinned: livePinned,
+    timelockAlerts: timelockAlerts,
+  );
+}
+
+/// The alert of a wallet whose recovery path is near, as the core sends
+/// it with every way to show it on: twelve days left, for its only coin.
+TimelockAlert makeTimelockAlert(
+  String walletId, {
+  String path = 'Recovery',
+  TimelockStanding? standing,
+  int days = 12,
+  int coins = 1,
+  int of = 1,
+  MutedUntil? muted,
+}) {
+  return TimelockAlert(
+    walletId: walletId,
+    path: path,
+    role: BranchRole.recovery,
+    standing:
+        standing ??
+        TimelockClosing(
+          Remaining(
+            remainingBlocks: days * 144,
+            remainingSeconds: days * 86400,
+            unlocksAtUnix: 1750000000 + days * 86400,
+          ),
+        ),
+    coins: coins,
+    of: of,
+    badge: muted == null,
+    onTop: muted == null,
+    muted: muted,
+    asOf: 1750000000,
   );
 }
 
@@ -923,6 +959,7 @@ class FakeBridge implements GerfautBridge {
       ),
       cachedBalance: meta.cachedBalance,
       cachedTxCount: meta.cachedTxCount,
+      timelockAlerts: meta.timelockAlerts,
     );
   }
 
@@ -1290,6 +1327,7 @@ class FakeBridge implements GerfautBridge {
       appLock: lock,
       tor: settings.tor,
       retiredServers: await _retiredServers(),
+      timelockAlerts: settings.timelockAlerts,
     );
   }
 
@@ -1319,6 +1357,7 @@ class FakeBridge implements GerfautBridge {
     Map<String, String>? electrumCerts,
     TorSettings? tor,
     Preferences? preferences,
+    TimelockAlerts? timelockAlerts,
   }) {
     settings = Settings(
       activeNetwork: activeNetwork ?? settings.activeNetwork,
@@ -1329,6 +1368,7 @@ class FakeBridge implements GerfautBridge {
       electrumCerts: electrumCerts ?? settings.electrumCerts,
       appLock: settings.appLock,
       tor: tor ?? settings.tor,
+      timelockAlerts: timelockAlerts ?? settings.timelockAlerts,
     );
   }
 
@@ -1752,6 +1792,141 @@ class FakeBridge implements GerfautBridge {
     ];
   }
 
+  /// Every change of the timelock alerts, in order, for assertions.
+  final List<TimelockAlertsChange> timelockChanges = [];
+
+  /// Timelock settings hook; throw a [BridgeException] to have the vault
+  /// refuse the change.
+  void Function(TimelockAlertsChange change)? onSetTimelockSettings;
+
+  @override
+  Future<TimelockAlerts> setTimelockSettings(
+    TimelockAlertsChange change,
+  ) async {
+    timelockChanges.add(change);
+    onSetTimelockSettings?.call(change);
+    _store(timelockAlerts: change.applyTo(settings.timelockAlerts));
+    return settings.timelockAlerts;
+  }
+
+  /// Every wallet given timelock alerts of its own, in order.
+  final List<({String id, WalletTimelockAlerts alerts})> walletTimelockCalls =
+      [];
+
+  /// Hook of one wallet's timelock alerts; throw a [BridgeException] to
+  /// have the vault refuse them.
+  void Function(String id, WalletTimelockAlerts alerts)?
+  onSetWalletTimelockAlerts;
+
+  @override
+  Future<void> setWalletTimelockAlerts(
+    String id,
+    WalletTimelockAlerts alerts,
+  ) async {
+    walletTimelockCalls.add((id: id, alerts: alerts));
+    onSetWalletTimelockAlerts?.call(id, alerts);
+    _updateMeta(id, (meta) => meta.copyWith(timelockAlerts: alerts));
+  }
+
+  /// The wallets with a timelock.
+  Set<String> timelocked = {};
+
+  /// Hook of the list of wallets with a timelock; throw to have it fail.
+  void Function()? onWalletsWithTimelocks;
+
+  @override
+  Future<List<String>> walletsWithTimelocks(Network network) async {
+    onWalletsWithTimelocks?.call();
+    return [
+      for (final wallet in wallets)
+        if (wallet.network == network && timelocked.contains(wallet.id))
+          wallet.id,
+    ];
+  }
+
+  /// The timelocks near or open, the most pressing first, as the core
+  /// has them with everything on: what the settings leave off is taken
+  /// away on reading.
+  List<TimelockAlert> timelocksNear = [];
+
+  /// How many times they were read.
+  int timelockReads = 0;
+
+  /// Holds the readings until the test completes it.
+  Completer<void>? timelockGate;
+
+  @override
+  Future<List<TimelockAlert>> timelockAlerts(Network network) async {
+    timelockReads++;
+    await timelockGate?.future;
+    final asked = settings.timelockAlerts;
+    // As the core: nothing asked for, nothing read.
+    if (!asked.badge && !asked.onTop && !settings.preferences.notifyTimelocks) {
+      return const [];
+    }
+    return [
+      for (final alert in timelocksNear)
+        if (wallets.any((w) => w.id == alert.walletId && w.network == network))
+          TimelockAlert(
+            walletId: alert.walletId,
+            path: alert.path,
+            role: alert.role,
+            standing: alert.standing,
+            coins: alert.coins,
+            of: alert.of,
+            badge: alert.badge && asked.badge,
+            onTop: alert.onTop && asked.onTop,
+            muted: alert.muted,
+            asOf: alert.asOf,
+          ),
+    ];
+  }
+
+  /// Every mute and unmute, in order, for assertions.
+  final List<({String id, bool muted})> muteCalls = [];
+
+  /// Mute hook; throw a [BridgeException] to have the vault refuse it.
+  void Function(String id, bool muted)? onMuteTimelockAlert;
+
+  /// What a mute lasts until.
+  MutedUntil muteLasts = const MutedUntilOpening();
+
+  @override
+  Future<void> muteTimelockAlert(String id, bool muted) async {
+    muteCalls.add((id: id, muted: muted));
+    onMuteTimelockAlert?.call(id, muted);
+    timelocksNear = [
+      for (final alert in timelocksNear)
+        if (alert.walletId == id)
+          makeTimelockAlert(
+            id,
+            path: alert.path,
+            standing: alert.standing,
+            coins: alert.coins,
+            of: alert.of,
+            muted: muted ? muteLasts : null,
+          )
+        else
+          alert,
+    ];
+  }
+
+  /// The timelock notices nobody has said yet. Handed out once, and
+  /// gone, as the core records them.
+  List<TxNotice> timelocksDue = [];
+
+  /// Every time they were asked for, with what they could say.
+  final List<NoticeContext> timelockAsks = [];
+
+  @override
+  Future<List<TxNotice>> timelockNotices(NoticeContext context) async {
+    timelockAsks.add(context);
+    if (!settings.preferences.notifyTimelocks) return const [];
+    final due = timelocksDue;
+    timelocksDue = [];
+    return due;
+  }
+
   @override
   Future<bool> usesTor() async => usesTorValue;
 
@@ -2116,6 +2291,7 @@ class FakeBridge implements GerfautBridge {
       electrumCerts: settings.electrumCerts,
       appLock: settings.appLock,
       tor: tor,
+      timelockAlerts: settings.timelockAlerts,
     );
   }
 

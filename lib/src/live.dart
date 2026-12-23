@@ -31,6 +31,7 @@ import 'models.dart';
 import 'notifications.dart';
 import 'state.dart';
 import 'prefs.dart';
+import 'timelocks.dart' show timelocksSaidEvery;
 import 'vault_key.dart';
 
 // --- the platform side, as the screens see it --------------------------
@@ -515,7 +516,7 @@ class LiveController extends Notifier<LiveState> {
   }
 
   bool get _chosen =>
-      ref.read(notifyNewTxProvider) &&
+      ref.read(noticesOnProvider) &&
       ref.read(backgroundCheckProvider) == BackgroundCheck.live;
 
   /// Whether the network in use holds a wallet. Without one the core's
@@ -617,7 +618,7 @@ class LiveController extends Notifier<LiveState> {
   Future<void> apply({required bool wanted}) async {
     final platform = ref.read(livePlatformProvider);
     if (wanted && !ref.read(disguiseProvider).disguised) {
-      if (await _hasWallets()) {
+      if (!ref.read(notificationsRefusedProvider) && await _hasWallets()) {
         await platform.start();
       } else {
         await platform.hold();
@@ -730,7 +731,7 @@ final walletCoverageProvider = Provider.family<WalletCoverage?, String>((
   walletId,
 ) {
   final chosen =
-      ref.watch(notifyNewTxProvider) &&
+      ref.watch(noticesOnProvider) &&
       ref.watch(backgroundCheckProvider) == BackgroundCheck.live;
   if (!chosen) return null;
   final live = ref.watch(liveProvider);
@@ -818,8 +819,16 @@ class LiveRunner {
   /// When the phone may sleep again, if nothing more is said.
   Timer? _letGo;
 
-  /// Announcements being said: the phone stays awake until they are.
-  int _flushing = 0;
+  /// The announcements being said: the phone stays awake until they are.
+  final Set<Future<void>> _underWay = {};
+
+  /// The timelocks due are being said, and whether a wallet synced
+  /// meanwhile: they are then looked at once more, not once a wallet.
+  bool _sayingTimelocks = false;
+  bool _timelocksAgain = false;
+
+  /// When the timelocks due were last looked at.
+  DateTime? _timelocksAt;
 
   /// The state the watch last said it was in.
   WatchState? _lastState;
@@ -870,6 +879,13 @@ class LiveRunner {
           } catch (_) {
             // The next heartbeat asks again.
           }
+          // On the heartbeat rather than on a timer of this isolate,
+          // which a sleeping phone does not run.
+          final last = _timelocksAt;
+          if (last == null ||
+              clock().difference(last).abs() >= timelocksSaidEvery) {
+            unawaited(_sayTimelocks());
+          }
         }
         return null;
       case 'stop':
@@ -894,7 +910,7 @@ class LiveRunner {
       final settings = await bridge.getSettings();
       final prefs = settings.appPrefs;
       final wanted =
-          settings.preferences.notifyNewTx &&
+          settings.preferences.notifies &&
           AppPrefs(prefs).background == BackgroundCheck.live;
       if (!wanted || await isDisguised()) {
         await _tell('standDown');
@@ -952,6 +968,10 @@ class LiveRunner {
     }
     _ended = null;
     await _flushAll();
+    // Those begun before the end was asked for: what they say was handed
+    // out too, and the engine goes with the service.
+    await Future.wait(_underWay.toList())
+        .timeout(_endWait, onTimeout: () => const []);
     await _events?.cancel();
     _events = null;
     _started = false;
@@ -1004,8 +1024,9 @@ class LiveRunner {
         );
       case LiveWalletSynced(:final report):
         // The core hands out the transactions of one sync, then its
-        // report: the report closes the batch.
-        unawaited(_flush(report.walletId));
+        // report: the report closes the batch. The timelocks are then
+        // read on the coins it left.
+        unawaited(_flush(report.walletId).then((_) => _sayTimelocks()));
       case LiveStatusChanged(:final status):
         unawaited(_tell('status', liveNotificationText(status)));
       case LiveStopped():
@@ -1065,20 +1086,51 @@ class LiveRunner {
     _timers.remove(walletId)?.cancel();
     final txs = _pending.remove(walletId);
     if (txs == null || txs.isEmpty) return;
-    _flushing++;
-    try {
-      await announceFromVault(
+    // A notification that cannot be posted ends nothing: the
+    // transaction is in the wallet for the next look at the app.
+    await _announce(
+      () => announceFromVault(
         bridge,
         notifications,
         txs,
         isDisguised: isDisguised,
-      );
-    } catch (_) {
-      // A notification that cannot be posted ends nothing: the
-      // transaction is in the wallet for the next look at the app.
-    } finally {
-      _flushing--;
+      ),
+    );
+  }
+
+  /// Runs one announcement, whatever becomes of it. Kept in [_underWay]
+  /// until it is over: the phone stays awake for it, and [stop] waits.
+  Future<void> _announce(Future<void> Function() say) {
+    late final Future<void> run;
+    run = say().catchError((Object _) {}).whenComplete(() {
+      _underWay.remove(run);
+    });
+    _underWay.add(run);
+    return run;
+  }
+
+  /// Says the timelocks due, under the same rules.
+  Future<void> _sayTimelocks() async {
+    if (_stopping) return;
+    if (_sayingTimelocks) {
+      _timelocksAgain = true;
+      return;
     }
+    _sayingTimelocks = true;
+    // One that fails is looked at again after the next sync, or within
+    // the hour.
+    await _announce(() async {
+      do {
+        _timelocksAgain = false;
+        _timelocksAt = clock();
+        await announceTimelocksFromVault(
+          bridge,
+          notifications,
+          isDisguised: isDisguised,
+        );
+      } while (_timelocksAgain && !_stopping);
+    });
+    _sayingTimelocks = false;
   }
 
   /// Keeps the phone awake for [window] more, from now. Each call asks
@@ -1094,7 +1146,7 @@ class LiveRunner {
 
   void _rest() {
     _letGo = null;
-    if (_pending.isNotEmpty || _flushing > 0) {
+    if (_pending.isNotEmpty || _underWay.isNotEmpty) {
       _stayAwake(quietAfter);
       return;
     }

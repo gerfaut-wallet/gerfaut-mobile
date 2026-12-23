@@ -511,7 +511,8 @@ enum StateTone {
   /// Spendable now: the core's confirmed.
   open,
 
-  /// Opens in under thirty days: the core's pending.
+  /// Opens within the threshold of the timelock alerts: the core's
+  /// pending.
   soon,
 
   /// Locked, further off than that, or for a time nobody knows yet.

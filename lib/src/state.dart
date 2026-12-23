@@ -236,6 +236,7 @@ const _untilTheVaultAnswers = Preferences(
   fiatCurrency: FiatCurrency('eur'),
   priceSource: PriceSource.mempoolSpace,
   notifyNewTx: false,
+  notifyTimelocks: false,
   explorerAck: false,
 );
 

@@ -20,6 +20,7 @@ import 'src/notifications.dart';
 import 'src/onboarding.dart';
 import 'src/screen_off.dart';
 import 'src/state.dart';
+import 'src/timelocks.dart';
 import 'src/updates.dart';
 import 'src/vault_key.dart';
 import 'theme/page_transition.dart';
@@ -236,14 +237,16 @@ class _Hydrated extends ConsumerWidget {
         if (first) _startUpdateSession(ref);
       }
     });
-    // The widget feed and Live follow the app's state for as long as it
-    // runs. A provider only read goes quiet in Riverpod 3: what it listens
+    // The widget feed, Live and the notices of the timelocks follow the
+    // app's state for as long as it runs. A provider only read goes quiet
+    // in Riverpod 3: what it listens
     // to is no longer rebuilt for it, and a widget placed meanwhile, a new
     // quote or a first wallet would go unheard. Listened to here, they
     // stay awake; not before the preferences are in, like the feed itself.
     if (ref.watch(prefsHydratedProvider)) {
       ref.listen(widgetFeedProvider, (_, _) {});
       ref.listen(liveProvider, (_, _) {});
+      ref.listen(timelockWatchProvider, (_, _) {});
     }
     // The platform may answer about the disguise after the vault has
     // answered about the lock: the same check, from the other side.

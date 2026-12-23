@@ -50,6 +50,9 @@ class FakeNotifications implements NotificationService {
   /// What the system answers when asked whether notices get through.
   bool deliverableNow = true;
 
+  /// What a notice waits for before it is posted, when set.
+  Future<void>? posting;
+
   @override
   Future<bool> deliverable() async => deliverableNow;
 
@@ -69,6 +72,7 @@ class FakeNotifications implements NotificationService {
     String body, {
     String? walletId,
   }) async {
+    await posting;
     posted.add((id: id, title: title, body: body));
     postedFor.add(walletId);
   }
@@ -809,7 +813,8 @@ void main() {
             )
             .label,
         'Show wallet and amount\nEven while Gerfaut is locked. Off, a '
-        'notification only says that a transaction came in or went out.',
+        'notification only says that a transaction came in or went out, or '
+        'that a timelock is near.',
       );
 
       await tester.tap(newTransactionsSwitch);

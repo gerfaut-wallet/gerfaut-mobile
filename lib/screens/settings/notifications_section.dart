@@ -17,54 +17,56 @@ import '../../widgets/select_field.dart';
 import '../../widgets/setting_switch.dart';
 import 'live_sheet.dart';
 
+/// Live is explained before it is turned on, and only turned on from
+/// the sheet that explains it. Every other choice applies at once.
+Future<void> _choose(
+  BuildContext context,
+  WidgetRef ref,
+  BackgroundCheck check,
+) async {
+  final current = ref.read(backgroundCheckProvider);
+  if (check == BackgroundCheck.live) {
+    if (current != BackgroundCheck.live) await showLiveSheet(context);
+    return;
+  }
+  await ref.read(backgroundCheckProvider.notifier).set(check);
+}
+
+/// Turns [notice], the one of transactions or the one of timelocks, on
+/// or off. On while nothing looks in the background, it would only ever
+/// speak with the app open: the choice of how to look is put at once,
+/// and closing the sheet keeps Off.
+Future<void> turnNotice(
+  BuildContext context,
+  WidgetRef ref,
+  NotifierProvider<NoticeNotifier, bool> notice,
+  bool on,
+) async {
+  await ref.read(notice.notifier).set(on);
+  if (!on || !context.mounted) return;
+  if (!ref.read(notice)) return;
+  if (ref.read(backgroundCheckProvider) != BackgroundCheck.off) return;
+  final picked = await showGerfautChoiceSheet<BackgroundCheck>(
+    context: context,
+    heading: 'Check while Gerfaut is closed?',
+    message: 'With Off, Gerfaut only notifies you while it is open.',
+    value: BackgroundCheck.off,
+    items: [for (final check in startingChecks) backgroundCheckItem(check)],
+  );
+  if (picked == null || picked == BackgroundCheck.off || !context.mounted) {
+    return;
+  }
+  await _choose(context, ref, picked);
+}
+
 /// The settings card for what Gerfaut says on its own: a notice when a
-/// sync finds a transaction, whether it names the wallet and the
-/// amount, and how often to look while the app is closed. The notice
-/// and the cadence are off until asked for; the details are on.
+/// sync finds a transaction, whether a notice names the wallet and the
+/// amount, and how often to look while the app is closed. The last two
+/// serve the notice of timelocks too, whose switch is on the card of
+/// their alerts. The notices and the cadence are off until asked for;
+/// the details are on.
 class NotificationsSection extends ConsumerWidget {
   const NotificationsSection({super.key});
-
-  /// Live is explained before it is turned on, and only turned on from
-  /// the sheet that explains it. Every other choice applies at once.
-  Future<void> _choose(
-    BuildContext context,
-    WidgetRef ref,
-    BackgroundCheck check,
-  ) async {
-    final current = ref.read(backgroundCheckProvider);
-    if (check == BackgroundCheck.live) {
-      if (current != BackgroundCheck.live) await showLiveSheet(context);
-      return;
-    }
-    await ref.read(backgroundCheckProvider.notifier).set(check);
-  }
-
-  /// Turns the notice on or off. On while nothing looks in the
-  /// background, it would only ever speak with the app open: the choice
-  /// of how to look is put at once, and closing the sheet keeps Off.
-  Future<void> _turnNotices(
-    BuildContext context,
-    WidgetRef ref,
-    bool on,
-  ) async {
-    await ref.read(notifyNewTxProvider.notifier).set(on);
-    if (!on || !context.mounted) return;
-    if (!ref.read(notifyNewTxProvider)) return;
-    if (ref.read(backgroundCheckProvider) != BackgroundCheck.off) return;
-    final picked = await showGerfautChoiceSheet<BackgroundCheck>(
-      context: context,
-      heading: 'Check while Gerfaut is closed?',
-      message:
-          'With Off, Gerfaut only tells you about a transaction while it '
-          'is open.',
-      value: BackgroundCheck.off,
-      items: [for (final check in startingChecks) backgroundCheckItem(check)],
-    );
-    if (picked == null || picked == BackgroundCheck.off || !context.mounted) {
-      return;
-    }
-    await _choose(context, ref, picked);
-  }
 
   /// Gerfaut's page in the system settings, where its notifications
   /// are turned back on. A trip out of the app the user asked for: the
@@ -79,7 +81,8 @@ class NotificationsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final on = ref.watch(notifyNewTxProvider);
+    final transactions = ref.watch(notifyNewTxProvider);
+    final on = ref.watch(noticesOnProvider);
     final details = ref.watch(notifyDetailsProvider);
     final refused = ref.watch(notificationsRefusedProvider);
     final cadence = ref.watch(backgroundCheckProvider);
@@ -101,10 +104,10 @@ class NotificationsSection extends ConsumerWidget {
               : 'A notification when a sync finds a transaction you have '
                     'not seen. Amounts follow the display unit and stay '
                     'hidden while balances are masked.',
-          value: on && !disguised,
+          value: transactions && !disguised,
           onChanged: disguised
               ? null
-              : (next) => _turnNotices(context, ref, next),
+              : (next) => turnNotice(context, ref, notifyNewTxProvider, next),
         ),
         if (refused && !disguised) ...[
           const SizedBox(height: GerfautSpacing.sm),
@@ -128,23 +131,24 @@ class NotificationsSection extends ConsumerWidget {
         ],
         const SizedBox(height: GerfautSpacing.md),
         // What a notification says, the app lock aside: the switch alone
-        // decides. Greyed while nothing is posted, the notice off or the
-        // app disguised, and drawn as chosen, for when it is back.
+        // decides. Greyed while nothing is posted, both notices off or
+        // the app disguised, and drawn as chosen, for when it is back.
         SettingSwitch(
           title: 'Show wallet and amount',
           hint:
               'Even while Gerfaut is locked. Off, a notification only says '
-              'that a transaction came in or went out.',
+              'that a transaction came in or went out, or that a timelock '
+              'is near.',
           value: details,
           onChanged: on && !disguised
               ? (next) => ref.read(notifyDetailsProvider.notifier).set(next)
               : null,
         ),
         const SizedBox(height: GerfautSpacing.md),
-        FieldLabel('Check for transactions', tokens: tokens),
+        FieldLabel('Check in the background', tokens: tokens),
         const SizedBox(height: GerfautSpacing.xs),
         GerfautSelect<BackgroundCheck>.items(
-          label: 'Check for transactions',
+          label: 'Check in the background',
           value: cadence,
           items: [
             for (final check in BackgroundCheck.values)

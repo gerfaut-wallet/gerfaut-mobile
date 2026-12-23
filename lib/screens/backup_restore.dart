@@ -14,6 +14,7 @@ import '../src/lock.dart';
 import '../src/models.dart';
 import '../src/sentence.dart';
 import '../src/state.dart';
+import '../src/timelocks.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
@@ -269,6 +270,10 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       // told even if this widget is gone. The container outlives it.
       container.invalidate(settingsProvider);
       container.invalidate(walletsProvider);
+      // What they show in amber follows the timelock alerts, which the
+      // backup may just have set.
+      container.invalidate(policyProvider);
+      container.invalidate(utxosProvider);
       // First sync in the background; its outcome lands on each wallet's
       // freshness indicator.
       unawaited(
@@ -465,20 +470,25 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
           const SizedBox(height: GerfautSpacing.md),
           SettingSwitch(
             title: 'Apply node settings',
-            hint:
-                "Replaces your backend choice and gap limit with the backup's, "
-                'and adds the certificates it accepted.',
+            hint: preview.timelockAlerts == null
+                ? 'Replaces your backend choice and gap limit with the '
+                      "backup's, and adds the certificates it accepted."
+                : 'Replaces your backend choice, gap limit and timelock '
+                      "alerts with the backup's, and adds the certificates "
+                      'it accepted.',
             value: _applySettings,
             onChanged: (value) => setState(() => _applySettings = value),
           ),
           if (preview.backends.isNotEmpty ||
               preview.electrumHosts.isNotEmpty ||
-              preview.gapLimit != null) ...[
+              preview.gapLimit != null ||
+              preview.timelockAlerts != null) ...[
             const SizedBox(height: GerfautSpacing.sm),
             _SettingsPanel(
               backends: preview.backends,
               hosts: preview.electrumHosts,
               gapLimit: preview.gapLimit,
+              timelockAlerts: preview.timelockAlerts,
             ),
           ],
         ],
@@ -553,6 +563,7 @@ class _SettingsPanel extends StatelessWidget {
     required this.backends,
     required this.hosts,
     required this.gapLimit,
+    required this.timelockAlerts,
   });
 
   /// One node per network the backup names.
@@ -563,6 +574,9 @@ class _SettingsPanel extends StatelessWidget {
 
   /// The gap limit it would set, if it carries one.
   final int? gapLimit;
+
+  /// The timelock alerts it would set, if it carries any.
+  final TimelockAlerts? timelockAlerts;
 
   @override
   Widget build(BuildContext context) {
@@ -637,8 +651,20 @@ class _SettingsPanel extends StatelessWidget {
               ),
             ),
           ],
-          if (hosts.isNotEmpty) ...[
+          if (timelockAlerts case final alerts?) ...[
             if (backends.isNotEmpty || gapLimit != null)
+              const SizedBox(height: GerfautSpacing.sm),
+            FieldLabel('Timelock alerts', tokens: tokens),
+            for (final line in restoredAlertLines(alerts))
+              Padding(
+                padding: const EdgeInsets.only(top: GerfautSpacing.xs),
+                child: Text(line, style: tokens.bodySmall),
+              ),
+          ],
+          if (hosts.isNotEmpty) ...[
+            if (backends.isNotEmpty ||
+                gapLimit != null ||
+                timelockAlerts != null)
               const SizedBox(height: GerfautSpacing.sm),
             FieldLabel('Pinned certificates', tokens: tokens),
             for (final host in hosts)
@@ -679,6 +705,17 @@ class _SettingsPanel extends StatelessWidget {
     );
   }
 }
+
+/// The timelock alerts of a backup, under the names the settings give
+/// them, one a line. What stays off is not listed.
+List<String> restoredAlertLines(TimelockAlerts alerts) => [
+  'Near means less than ${thresholdWords(alerts.threshold)}',
+  'Paths: ${alerts.paths.label}',
+  if (alerts.badge) 'Mark in the wallet list',
+  if (alerts.onTop) 'Move to the top of the list',
+  if (alerts.reminders.isNotEmpty)
+    'Reminders: ${alerts.reminders.map(reminderWords).join(', ')}',
+];
 
 /// What a wallet of a backup is called on screen: its name, or its
 /// place in the backup when it has none.

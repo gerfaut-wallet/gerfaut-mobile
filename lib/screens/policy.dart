@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../src/bridge.dart';
 import '../src/clipboard.dart';
 import '../src/descriptor.dart';
 import '../src/models.dart';
 import '../src/policy_text.dart';
+import '../src/sentence.dart';
 import '../src/state.dart';
+import '../src/timelocks.dart';
 import '../theme/tokens.dart';
 import '../widgets/address_chip.dart';
 import '../widgets/app_bar.dart';
+import '../widgets/buttons.dart';
 import '../widgets/facts.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/motion.dart';
@@ -74,6 +78,7 @@ class PolicyScreen extends ConsumerWidget {
                 // snapshot, which is no reason to swap the cards for the
                 // placeholder. Only a page that never had one waits.
                 AsyncValue(value: final snapshot?) => _Loaded(
+                  walletId: walletId,
                   snapshot: snapshot,
                   wallet: meta?.kind,
                 ),
@@ -136,8 +141,9 @@ String shownDescriptor(PolicySnapshot snapshot, WalletKind? wallet) {
 }
 
 class _Loaded extends StatelessWidget {
-  const _Loaded({required this.snapshot, this.wallet});
+  const _Loaded({required this.walletId, required this.snapshot, this.wallet});
 
+  final String walletId;
   final PolicySnapshot snapshot;
 
   /// What the vault holds of the wallet: its two branches, when it has.
@@ -179,6 +185,7 @@ class _Loaded extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         sentence,
+        _TimelockNote(walletId: walletId),
         const SizedBox(height: GerfautSpacing.lg),
         ...cards,
         if (snapshot.hasTimeBasedLocks) ...[
@@ -199,6 +206,172 @@ class _Loaded extends StatelessWidget {
           policy: snapshot.policy,
         ),
       ],
+    );
+  }
+}
+
+/// The timelock alert of the wallet, when the core has one: what opens
+/// and when, with a way to mute it. Muted, it turns neutral and says
+/// what brings it back.
+class _TimelockNote extends ConsumerStatefulWidget {
+  const _TimelockNote({required this.walletId});
+
+  final String walletId;
+
+  @override
+  ConsumerState<_TimelockNote> createState() => _TimelockNoteState();
+}
+
+class _TimelockNoteState extends ConsumerState<_TimelockNote> {
+  bool _saving = false;
+
+  /// The answer to a tap is said aloud; the note found on the page as it
+  /// opens is not.
+  bool _answered = false;
+  String? _failure;
+
+  Future<void> _mute(bool muted) async {
+    if (_saving) return;
+    // Held before the await: the alerts are read again even if the page
+    // was left meanwhile.
+    final container = ProviderScope.containerOf(context, listen: false);
+    setState(() {
+      _saving = true;
+      _answered = true;
+      _failure = null;
+    });
+    String? failure;
+    try {
+      await ref.read(bridgeProvider).muteTimelockAlert(widget.walletId, muted);
+      if (!mounted) return container.invalidate(timelockAlertsProvider);
+      ref.invalidate(timelockAlertsProvider);
+      await ref.read(timelockAlertsProvider.future);
+    } on BridgeException catch (error) {
+      failure = sentence(error.message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _failure = failure;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final alert = ref.watch(timelockAlertProvider(widget.walletId));
+    final muted = alert?.muted;
+    final failure = _failure;
+    return OpeningPlace(
+      child: alert == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: GerfautSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (muted == null)
+                    GerfautNotice(
+                      tone: NoticeTone.info,
+                      icon: timelockGlyph(alert),
+                      liveRegion: _answered,
+                      message: '${timelockSentence(alert, counted: true)}.',
+                      actionsBelow: true,
+                      action: SecondaryButton(
+                        label: 'Mute',
+                        icon: LucideIcons.bellOff,
+                        busy: _saving,
+                        onPressed: _saving ? null : () => _mute(true),
+                      ),
+                    )
+                  else
+                    _MutedPanel(
+                      message: mutedSentence(muted),
+                      liveRegion: _answered,
+                      action: SecondaryButton(
+                        label: 'Unmute',
+                        icon: LucideIcons.bell,
+                        busy: _saving,
+                        onPressed: _saving ? null : () => _mute(false),
+                      ),
+                    ),
+                  if (failure != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: GerfautSpacing.xs),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          failure,
+                          style: tokens.bodySmall.copyWith(
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// The note once muted, in the anatomy of a [GerfautNotice] and in
+/// neutrals: nothing here asks for attention any more.
+class _MutedPanel extends StatelessWidget {
+  const _MutedPanel({
+    required this.message,
+    required this.action,
+    required this.liveRegion,
+  });
+
+  final String message;
+  final Widget action;
+  final bool liveRegion;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final style = tokens.bodySmall.copyWith(color: tokens.textMuted);
+    return Semantics(
+      container: true,
+      liveRegion: liveRegion,
+      child: Container(
+        padding: const EdgeInsets.all(GerfautSpacing.sm + GerfautSpacing.xs),
+        decoration: BoxDecoration(
+          color: tokens.surfaceSunken,
+          borderRadius: BorderRadius.circular(GerfautRadius.md),
+          border: Border.all(color: tokens.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FirstLine(
+                  style: style,
+                  child: Icon(
+                    LucideIcons.bellOff,
+                    size: 16,
+                    color: tokens.textMuted,
+                  ),
+                ),
+                const SizedBox(width: GerfautSpacing.sm),
+                Expanded(child: Text(message, style: style)),
+              ],
+            ),
+            const SizedBox(height: GerfautSpacing.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TintedSurface(child: action),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -429,7 +602,7 @@ class _KeyPill extends StatelessWidget {
 
 /// The state pill of a branch, its tone mapped to the system's three:
 /// the confirmed green with a check when open, the pending amber with a
-/// clock under thirty days, neutral otherwise.
+/// clock when it opens soon, neutral otherwise.
 class _StatePill extends StatelessWidget {
   const _StatePill({required this.status});
 
