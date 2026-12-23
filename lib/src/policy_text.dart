@@ -419,7 +419,7 @@ class ConditionLine {
 }
 
 /// The condition of a branch in words: "Any 2 of Key A, Key B, Key C",
-/// "Key B and a coin having waited 52 560 blocks". A threshold holding
+/// "Key B and a wait of 52 560 blocks". A threshold holding
 /// another threshold becomes a heading, "Any 2 of:", over one line per
 /// part.
 ConditionLine describeCondition(
@@ -458,9 +458,9 @@ String _noun(PolicyCondition condition, PolicySnapshot snapshot) {
     AfterCondition(lock: TimeLock(:final unix)) =>
       '${formatDate(unix)} reached',
     OlderCondition(lock: BlocksLock(:final blocks)) =>
-      'a coin having waited ${formatBlocks(blocks)}',
+      'a wait of ${formatBlocks(blocks)}',
     OlderCondition(lock: SecondsLock(:final seconds)) =>
-      'a coin having waited ${formatDuration(seconds)}',
+      'a wait of ${formatDuration(seconds)}',
   };
 }
 
