@@ -9,6 +9,7 @@ import 'package:gerfaut/widgets/count_badge.dart';
 import 'package:gerfaut/widgets/load_failure.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
+import 'package:gerfaut/widgets/strip.dart';
 import 'package:gerfaut/widgets/sync_button.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
@@ -478,6 +479,103 @@ void main() {
     );
   });
 
+  group('the months of a history', () {
+    Widget history(List<(int?, int)> rows) {
+      final meta = makeMeta(totalSats: 5000);
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {
+          'w1': makeSnapshot(
+            meta: meta,
+            totalSats: 5000,
+            txs: [
+              for (final (index, (timestamp, sats)) in rows.indexed)
+                TxSummary(
+                  txid: '$index' * 64,
+                  netSats: sats,
+                  feeSats: 141,
+                  status: timestamp == null
+                      ? const TxStatus.pending()
+                      : TxStatus.confirmed(height: 100, timestamp: timestamp),
+                  confirmations: timestamp == null ? 0 : 10,
+                ),
+            ],
+          ),
+        },
+      );
+      return ProviderScope(
+        retry: noRetry,
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: themeFrom(GerfautTokens.light, Brightness.light),
+          home: const WalletHomeScreen(walletId: 'w1'),
+        ),
+      );
+    }
+
+    int at(int year, int month, int day) =>
+        DateTime(year, month, day, 12).millisecondsSinceEpoch ~/ 1000;
+
+    testWidgets('each opens on its name, once, a heading', (tester) async {
+      await tester.pumpWidget(
+        history([
+          (null, 900),
+          (at(2026, 1, 9), 5000),
+          (at(2026, 1, 2), -2000),
+          (at(2025, 12, 30), 700),
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ListBand), findsNWidgets(2));
+      final january = tester.getTopLeft(find.text('January 2026')).dy;
+      final december = tester.getTopLeft(find.text('December 2025')).dy;
+      // What waits for a block has no month yet: it stands above them.
+      expect(
+        tester.getTopLeft(find.byIcon(LucideIcons.clock)).dy < january,
+        true,
+      );
+      expect(
+        tester.getTopLeft(find.text(formatTimestamp(at(2026, 1, 2)))).dy,
+        inInclusiveRange(january, december),
+      );
+      expect(
+        tester.getTopLeft(find.text(formatTimestamp(at(2025, 12, 30)))).dy,
+        greaterThan(december),
+      );
+      expect(
+        tester.getSemantics(find.text('January 2026')),
+        isSemantics(label: 'January 2026', isHeader: true),
+      );
+    });
+
+    // A block may be dated a little before the one under it: around the
+    // turn of a month, that must not open the later month again.
+    testWidgets('one that was left never comes back', (tester) async {
+      int hour(int year, int month, int day, int hour) =>
+          DateTime(year, month, day, hour).millisecondsSinceEpoch ~/ 1000;
+      await tester.pumpWidget(
+        history([
+          (hour(2026, 1, 1, 1), 5000),
+          (hour(2025, 12, 31, 23), -2000),
+          (hour(2026, 1, 1, 0), 700),
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ListBand), findsNWidgets(2));
+    });
+
+    testWidgets('a single one goes unsaid: every row has its date', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        history([(at(2026, 1, 9), 5000), (at(2026, 1, 2), -2000)]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ListBand), findsNothing);
+    });
+  });
+
   // One row waiting, one three deep, one settled, on each list: the
   // shape says which, the colour stays on the two still moving.
   for (final tab in ['Transactions', 'UTXOs']) {
@@ -617,9 +715,10 @@ void main() {
     expect(find.text(formatTimestamp(1755000000)), findsNothing);
     expect(find.text(formatDate(1755000000)), findsOneWidget);
     expect(find.text(formatClock(1755000000)), findsOneWidget);
-    // A transaction still waiting is named by its txid, cut in the
-    // middle to the room there is: its last characters are still its
-    // last characters.
+    // A transaction still waiting says so, and is named by its txid, cut
+    // in the middle to the room there is: its last characters are still
+    // its last characters.
+    expect(find.text('Pending'), findsOneWidget);
     final pending = tester.widget<Text>(find.textContaining('…'));
     expect(pending.data, startsWith('bbbb'));
     expect(pending.data, endsWith('cdef'));
@@ -1123,8 +1222,10 @@ void main() {
     expect(find.textContaining('0.00000000', findRichText: true), findsNothing);
     expect(find.text('Not synced yet.'), findsNothing);
     expect(find.text('No transactions yet'), findsNothing);
-    // Under the hairline and in the list, not twice in the card.
-    expect(find.text('Syncing…'), findsNWidgets(2));
+    // Under the hairline of the card alone: the list says what is being
+    // waited for.
+    expect(find.text('Syncing…'), findsOneWidget);
+    expect(find.text('Reading this wallet\'s history'), findsOneWidget);
 
     // Hidden balances stay hidden, dash or not.
     ProviderScope.containerOf(tester.element(find.byType(WalletHomeScreen)))

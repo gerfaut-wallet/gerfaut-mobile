@@ -369,6 +369,39 @@ void main() {
     });
   }
 
+  // Beside the date, an amount at this size only fits scaled back down,
+  // which is what the reader asked to leave.
+  for (final tab in ['Transactions', 'UTXOs']) {
+    testWidgets('$tab: at 200% text the amount goes under, at its full size', (
+      tester,
+    ) async {
+      // The test font is as wide as it is tall: the room its figures ask
+      // for is that of a phone with the app's own.
+      tester.view.physicalSize = const Size(600 * 3, 1200 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pump(tester, _bridge(), textScale: 2);
+      await _openTab(tester, tab);
+      expect(tester.takeException(), isNull);
+
+      final over = tab == 'UTXOs'
+          ? find.textContaining('tb1q6')
+          : find.textContaining(formatDate(1755000000));
+      final amount = find.text(
+        tab == 'UTXOs' ? '0.00654321 BTC' : '+0.00123456 BTC',
+      );
+      expect(
+        tester.getTopLeft(amount.first).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(over).dy - 1),
+      );
+      expect(
+        tester.getRect(amount.first).height,
+        moreOrLessEquals(tester.getSize(amount.first).height, epsilon: 0.5),
+        reason: 'drawn at the size asked for',
+      );
+    });
+  }
+
   group('recovery delay', () {
     /// The wallet of [_bridge] under the core's reference policy with
     /// recovery paths, which reads its coin `bbbb…:0` partway through
@@ -454,9 +487,12 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text(phrase), findsOneWidget);
 
+      await tester.ensureVisible(find.byType(UtxoRow).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(UtxoRow).last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.byType(UtxoSheet), findsOneWidget);
     });
   });
 }

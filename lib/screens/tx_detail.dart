@@ -15,6 +15,8 @@ import '../widgets/buttons.dart';
 import '../widgets/explorer_link.dart';
 import '../widgets/facts.dart';
 import '../widgets/icon_chip.dart';
+import '../widgets/section_card.dart';
+import '../widgets/strip.dart';
 import '../widgets/io_row.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/motion.dart';
@@ -22,7 +24,9 @@ import '../widgets/op_return_preview.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
 import '../widgets/tx_diagram.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/word_glyph.dart';
 
 /// Transaction detail, read in the order the questions come: how much
 /// and where it stands, the two facts one looks for first, the
@@ -51,6 +55,8 @@ class TxDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: GerfautAppBar.text('Transaction'),
       body: SafeArea(
+        // The page runs on behind the system's bar.
+        bottom: false,
         child: ReadableWidth(
           // The detail is a whole scrolling page and stays out of any
           // fade; only the bounded line standing in for it fades between
@@ -104,12 +110,27 @@ class _Detail extends ConsumerWidget {
     final raw = extras != null && extras.rawHex.isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.all(GerfautSpacing.md),
+      padding: pageInsets(context),
       children: [
-        _Hero(detail: detail, network: network, tokens: tokens),
+        // What happened, and on the band under it the two facts that
+        // name the transaction.
+        Container(
+          decoration: SectionCard.frame(tokens),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                child: _Hero(detail: detail, network: network, tokens: tokens),
+              ),
+              Strip(
+                place: StripPlace.foot,
+                child: _QuickFacts(summary: summary, tokens: tokens),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: GerfautSpacing.lg),
-        _QuickFacts(summary: summary, tokens: tokens),
-        _SectionRule(tokens: tokens),
         TxDiagram(
           inputs: _inputBranches(
             detail,
@@ -119,7 +140,7 @@ class _Detail extends ConsumerWidget {
           outputs: _outputBranches(detail),
           feeSats: summary.feeSats,
         ),
-        _SectionRule(tokens: tokens),
+        const SizedBox(height: GerfautSpacing.lg),
         _IoList(
           title: 'Inputs',
           entries: detail.inputs,
@@ -129,9 +150,7 @@ class _Detail extends ConsumerWidget {
           coinbaseValue: outputTotal,
           tokens: tokens,
         ),
-        // The two sides are one section: the space alone groups them,
-        // and a rule here would read as a seam that is not there.
-        const SizedBox(height: GerfautSpacing.lg),
+        const SizedBox(height: GerfautSpacing.gutter),
         _IoList(
           title: 'Outputs',
           entries: detail.outputs,
@@ -141,35 +160,13 @@ class _Detail extends ConsumerWidget {
           coinbaseValue: null,
           tokens: tokens,
         ),
-        _SectionRule(tokens: tokens),
+        const SizedBox(height: GerfautSpacing.gutter),
         _TechnicalCard(detail: detail, tokens: tokens),
         if (raw) ...[
-          _SectionRule(tokens: tokens),
+          const SizedBox(height: GerfautSpacing.md),
           _RawTransaction(hex: extras.rawHex, tokens: tokens),
         ],
       ],
-    );
-  }
-}
-
-/// The seam between two sections of the page. Desktop reads as distinct
-/// panels; on a phone the sections ran into one another with only the
-/// raw bytes set apart, so every seam now carries the same hairline —
-/// and the same room around it, twice the gap that groups a section.
-class _SectionRule extends StatelessWidget {
-  const _SectionRule({required this.tokens});
-
-  final GerfautTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: GerfautSpacing.lg),
-      child: Divider(
-        height: 1,
-        thickness: 1,
-        color: tokens.border.withValues(alpha: 0.6),
-      ),
     );
   }
 }
@@ -259,11 +256,25 @@ class _Hero extends ConsumerWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(
-            masked ? maskedValue : formatAmountSigned(sats, unit),
+          child: Text.rich(
+            TextSpan(
+              text: masked
+                  ? maskedValue
+                  : unit == AmountUnit.btc
+                  ? formatBtcSigned(sats)
+                  : formatAmountSigned(sats, unit),
+              children: [
+                if (unit == AmountUnit.btc && !masked)
+                  TextSpan(
+                    text: ' BTC',
+                    style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                  ),
+              ],
+            ),
             semanticsLabel: masked ? maskedSpoken : null,
             // 28 px: the net of one transaction, a step under the
-            // balance a wallet's page leads with.
+            // balance a wallet's page leads with, its unit set like the
+            // balance's.
             style: tokens.figureOf(size: 28, weight: FontWeight.w600),
             maxLines: 1,
           ),
@@ -362,9 +373,19 @@ class _QuickFacts extends StatelessWidget {
         _QuickFact(
           label: 'Date',
           tokens: tokens,
-          child: confirmed && at != null
-              ? FactValue(formatTimestamp(at), tokens)
-              : FactValue('not yet mined', tokens, muted: true),
+          // On the line of the identifier beside it, which stands in the
+          // middle of its chip.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: GerfautTouch.target),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: confirmed && at != null
+                  ? FactValue(formatTimestamp(at), tokens)
+                  : FactValue('not yet mined', tokens, muted: true),
+            ),
+          ),
         ),
       ],
     );
@@ -589,7 +610,7 @@ class _Badge extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 12, color: ink),
+              WordGlyph(icon, size: 12, color: ink),
               const SizedBox(width: GerfautSpacing.xs),
             ],
             // A chip stays one line, and at a large text size the long
@@ -826,8 +847,8 @@ class _RawTransactionState extends State<_RawTransaction> {
 
 enum _IoSide { input, output }
 
-/// Inputs or outputs as airy rows: a role chip, the address, the
-/// amount. Wallet rows carry a Glacier edge and an emphasized chip.
+/// Inputs or outputs as one register: a role chip, the address, the
+/// amount. Wallet rows carry a Glacier wash and an emphasized chip.
 class _IoList extends StatelessWidget {
   const _IoList({
     required this.title,
@@ -854,23 +875,20 @@ class _IoList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final coinbase = side == _IoSide.input && (extras?.isCoinbase ?? false);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        IoListHeading(
-          title: title,
-          count: entries.length,
-          // A coinbase input spends nothing: what the side carries is
-          // the sum of the outputs, the same figure its row states.
-          totalSats: sideTotal(
-            entries.map(
-              (io) => io.valueSats ?? (coinbase ? coinbaseValue : null),
-            ),
+    return Register(
+      head: IoListHeading(
+        title: title,
+        count: entries.length,
+        // A coinbase input spends nothing: what the side carries is
+        // the sum of the outputs, the same figure its row states.
+        totalSats: sideTotal(
+          entries.map(
+            (io) => io.valueSats ?? (coinbase ? coinbaseValue : null),
           ),
         ),
-        const SizedBox(height: GerfautSpacing.sm),
-        for (final (index, io) in entries.indexed) ...[
-          if (index > 0) const SizedBox(height: GerfautSpacing.sm),
+      ),
+      rows: [
+        for (final io in entries)
           _IoRow(
             io: io,
             side: side,
@@ -880,7 +898,6 @@ class _IoList extends StatelessWidget {
             coinbaseValue: coinbaseValue,
             tokens: tokens,
           ),
-        ],
       ],
     );
   }
