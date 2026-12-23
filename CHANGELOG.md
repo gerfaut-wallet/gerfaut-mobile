@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- A backup whose wallets are all watched already can still bring their receive addresses up to where the other device went, with "Update receive addresses". No wallet is added twice, and nothing else about them changes. When there is nothing to update, the screen says so instead of showing a button that cannot be pressed.
 - "Report a problem" in Settings › About now opens gerfaut-wallet.com/issues/android, which leads to the issues of this repository.
 - The built-in Tor is arti 0.49, which brings SQLite 3.54.
 - When one wallet cannot be read, the balance widget still shows the total of the others and counts that one among the wallets not synced yet.
@@ -28,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Over Electrum, a watched address that showed a spend as a payment received for its change, read that way by an earlier version, is corrected at the next sync.
+- On a very active watched address, an older transaction you had loaded could leave the list at the next sync. It stays now. The balance was right all along.
 - When Gerfaut wears its calculator disguise and cannot start, you can take a screenshot of the calculator, as you can when the app is locked. The window is protected again before a wallet shows.
 
 ### Security

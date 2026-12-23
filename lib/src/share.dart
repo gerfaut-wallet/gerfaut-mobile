@@ -134,9 +134,10 @@ typedef SharedSweep = ({int gone, Duration? next});
 Future<SharedSweep> sweepSharedCopies({
   Directory? cache,
   Duration lifetime = sharedCopyLifetime,
+  DateTime Function() now = DateTime.now,
 }) async {
   final dir = cache ?? await getTemporaryDirectory();
-  final sweep = _Sweep(DateTime.now(), lifetime);
+  final sweep = _Sweep(now(), lifetime);
   await for (final entry in _entries(dir)) {
     if (entry is File) {
       await sweep.file(entry);
@@ -225,11 +226,18 @@ class _Sweep {
 /// comes of age, for as long as the app lives. A process that dies first
 /// leaves it to the sweep of the next start.
 class SharedCopySweeper {
-  SharedCopySweeper({this.cache, this.lifetime = sharedCopyLifetime});
+  SharedCopySweeper({
+    this.cache,
+    this.lifetime = sharedCopyLifetime,
+    this.now = DateTime.now,
+  });
 
   /// The folder swept; null for the app's cache.
   final Directory? cache;
   final Duration lifetime;
+
+  /// The clock a copy's age is read on; a test holds its own.
+  final DateTime Function() now;
 
   Timer? _timer;
   DateTime? _due;
@@ -237,7 +245,11 @@ class SharedCopySweeper {
   /// One sweep now, and the next one set for the youngest copy kept.
   /// Answers how many copies went.
   Future<int> sweep() async {
-    final result = await sweepSharedCopies(cache: cache, lifetime: lifetime);
+    final result = await sweepSharedCopies(
+      cache: cache,
+      lifetime: lifetime,
+      now: now,
+    );
     final next = result.next;
     if (next != null) _wakeIn(next);
     return result.gone;

@@ -235,7 +235,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
   Future<void> _restore() async {
     final source = _source;
-    if (source == null || _restoring || _chosen.isEmpty) return;
+    if (source == null || _restoring) return;
     setState(() {
       _restoring = true;
       _error = null;
@@ -279,7 +279,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       );
       if (!mounted) return;
       navigator.pop();
-      toast.show(_restoredMessage(report));
+      toast.show(restoredWords(report, _leftOut(report)));
     } on BridgeException catch (error) {
       if (mounted) setState(() => _error = _restoreMessageOf(error));
     } finally {
@@ -299,16 +299,6 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     'invalid_input' => 'Nothing was restored. The core says: ${error.message}',
     _ => _messageOf(error),
   };
-
-  String _restoredMessage(ImportReport report) {
-    final count = report.added.length;
-    final wallets = count == 1
-        ? '1 wallet restored'
-        : '$count wallets restored';
-    final settings = report.settingsApplied ? ' · settings applied' : '';
-    final movedUp = caughtUpWords(report.caughtUp);
-    return '$wallets$settings$movedUp${leftOutWords(_leftOut(report))}';
-  }
 
   /// The wallets a restore left out because the core cannot watch them:
   /// those the preview marked, which this screen never asks for, and
@@ -418,23 +408,30 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
 
   Widget _buildChoiceStep(GerfautTokens tokens, BackupPreview preview) {
     final total = preview.wallets.length;
-    final count = _chosen.length;
+    final action = restoreAction(
+      preview,
+      chosen: _chosen.length,
+      applySettings: _applySettings,
+    );
     return PinnedActionForm(
-      action: PrimaryButton(
-        label: _restoring
-            ? 'Restoring…'
-            : count == 1
-            ? 'Restore 1 wallet'
-            : 'Restore $count wallets',
-        expand: true,
-        onPressed: count == 0 || _restoring ? null : _restore,
-      ),
+      // Nothing a restore could do: no button, the page says why.
+      action: action == null
+          ? const SizedBox.shrink()
+          : PrimaryButton(
+              label: _restoring ? 'Restoring…' : action.label,
+              expand: true,
+              onPressed: action.ready && !_restoring ? _restore : null,
+            ),
       children: [
         Text(
           'Backup from ${formatTimestamp(preview.createdAt)} · '
           '${total == 1 ? '1 wallet' : '$total wallets'}',
           style: tokens.figureOf(size: 14, weight: FontWeight.w500),
         ),
+        if (nothingToAddWords(preview) case final words?) ...[
+          const SizedBox(height: GerfautSpacing.sm),
+          Text(words, style: tokens.bodySmall),
+        ],
         const SizedBox(height: GerfautSpacing.md),
         // The rows' ripple is drawn on a Material over the box: on the
         // page under it, the box's fill would hide it.
@@ -455,7 +452,6 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
                   _WalletRow(
                     wallet: wallet,
                     chosen: _chosen.contains(wallet.index),
-                    restoring: _chosen.isNotEmpty,
                     onChanged: wallet.outOfReach
                         ? null
                         : (chosen) => _toggle(wallet.index, chosen),
@@ -689,33 +685,91 @@ class _SettingsPanel extends StatelessWidget {
 String calledInBackup(int index, String name) =>
     name.trim().isEmpty ? 'Wallet ${index + 1}' : name;
 
-/// " · 1 left out: Handed over", " · 2 left out", or nothing.
-String leftOutWords(List<String> names) => switch (names.length) {
-  0 => '',
-  1 => ' · 1 left out: ${names.single}',
-  final count => ' · $count left out',
+/// What a restore did, each part said only when it happened: one that
+/// only brought watched wallets up restored none. [leftOut] names the
+/// wallets the core cannot watch.
+String restoredWords(ImportReport report, List<String> leftOut) {
+  final count = report.added.length;
+  final parts = [
+    if (count > 0) count == 1 ? '1 wallet restored' : '$count wallets restored',
+    if (report.settingsApplied)
+      count > 0 ? 'settings applied' : 'Settings applied',
+    ?_caughtUpWords(report.caughtUp),
+    ?_leftOutWords(leftOut),
+  ];
+  return parts.isEmpty ? 'Nothing to restore' : parts.join(' · ');
+}
+
+/// "1 left out: Handed over", "2 left out", or nothing.
+String? _leftOutWords(List<String> names) => switch (names.length) {
+  0 => null,
+  1 => '1 left out: ${names.single}',
+  final count => '$count left out',
 };
+
+/// Whether a restore moves a wallet this vault watches already, which it
+/// does whichever wallets are chosen.
+bool _movesUp(BackupWalletPreview wallet) =>
+    wallet.alreadyWatched && wallet.lastReceiveIndex != null;
+
+/// What the restore button does, or null when no restore can do a thing
+/// here, whatever is ticked. It is `ready` when pressing it changes
+/// something.
+({String label, bool ready})? restoreAction(
+  BackupPreview preview, {
+  required int chosen,
+  required bool applySettings,
+}) {
+  if (chosen > 0) {
+    return (
+      label: chosen == 1 ? 'Restore 1 wallet' : 'Restore $chosen wallets',
+      ready: true,
+    );
+  }
+  if (preview.wallets.any(_movesUp)) {
+    return (label: 'Update receive addresses', ready: true);
+  }
+  if (applySettings) return (label: 'Apply node settings', ready: true);
+  if (preview.wallets.every((wallet) => wallet.outOfReach)) return null;
+  return (label: 'Restore 0 wallets', ready: false);
+}
+
+/// Said above a list with no wallet left to add: what a restore still
+/// does, or that it has nothing to do.
+String? nothingToAddWords(BackupPreview preview) {
+  final wallets = preview.wallets;
+  if (wallets.isEmpty || !wallets.every((wallet) => wallet.outOfReach)) {
+    return null;
+  }
+  if (wallets.any(_movesUp)) {
+    return 'No wallet to add. This only updates the receive addresses of '
+        'wallets you already watch, as listed below.';
+  }
+  if (wallets.any((wallet) => wallet.alreadyWatched)) {
+    return 'Nothing to restore. The wallets Gerfaut can watch are already '
+        'here and up to date.';
+  }
+  return 'Gerfaut cannot watch any wallet in this backup.';
+}
 
 /// "Signet", "Mainnet and Signet", "Mainnet, Testnet4, and Signet".
 String _listed(List<String> names) => names.length < 3
     ? names.join(' and ')
     : '${names.sublist(0, names.length - 1).join(', ')}, and ${names.last}';
 
-/// " · Travel moved up to index 9", " · 2 wallets moved up", or nothing.
-String caughtUpWords(List<CaughtUpWallet> wallets) => switch (wallets) {
-  [] => '',
-  [final only] => ' · ${only.name} moved up to index ${only.lastReceiveIndex}',
-  _ => ' · ${wallets.length} wallets moved up',
+/// "Travel moved up to index 9", "2 wallets moved up", or nothing.
+String? _caughtUpWords(List<CaughtUpWallet> wallets) => switch (wallets) {
+  [] => null,
+  [final only] => '${only.name} moved up to index ${only.lastReceiveIndex}',
+  _ => '${wallets.length} wallets moved up',
 };
 
 /// Where a restore leaves the receive addresses of a wallet, when it
 /// moves them: the addresses the backup's device handed out, never
-/// offered as new again. A wallet watched already moves up with any
-/// restore, chosen or not, so nothing is said while none is under way:
-/// [restoring] is whether a wallet is chosen at all.
-String? receiveWords(BackupWalletPreview wallet, {required bool restoring}) {
+/// offered as new again.
+String? receiveWords(BackupWalletPreview wallet) {
   final last = wallet.lastReceiveIndex;
-  if (last == null || !restoring) return null;
+  if (last == null) return null;
   return wallet.alreadyWatched
       ? 'Restoring moves its receive addresses up to index $last.'
       : 'Its receive addresses go on after index $last.';
@@ -730,15 +784,11 @@ class _WalletRow extends StatelessWidget {
   const _WalletRow({
     required this.wallet,
     required this.chosen,
-    required this.restoring,
     required this.onChanged,
   });
 
   final BackupWalletPreview wallet;
   final bool chosen;
-
-  /// Whether a wallet of the backup is chosen at all.
-  final bool restoring;
   final ValueChanged<bool>? onChanged;
 
   @override
@@ -810,8 +860,7 @@ class _WalletRow extends StatelessWidget {
                           style: tokens.label.copyWith(color: tokens.textMuted),
                         ),
                       ),
-                    if (receiveWords(wallet, restoring: restoring)
-                        case final words?)
+                    if (receiveWords(wallet) case final words?)
                       Padding(
                         padding: const EdgeInsets.only(top: GerfautSpacing.xs),
                         child: Text(
