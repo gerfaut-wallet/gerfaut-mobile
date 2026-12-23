@@ -2619,6 +2619,27 @@ void main() {
           expectHintWhole(tester, '50002', at);
         });
 
+        testWidgets('the networks, $at', (tester) async {
+          tester.view.physicalSize = Size(width, 3600);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearAllTestValues);
+          await tester.pumpWidget(
+            settingsApp(FakeBridge(), section: SettingsSection.network),
+          );
+          await tester.pumpAndSettle();
+
+          // Two to a line; one, in a text so large that their names would
+          // break inside.
+          Offset networkAt(String name) => tester.getTopLeft(find.text(name));
+          expect(
+            networkAt('Signet').dy > networkAt('Mainnet').dy,
+            scale > 1.3,
+            reason: at,
+          );
+        });
+
         testWidgets('the gap limit, $at', (tester) async {
           tester.view.physicalSize = Size(width, 3600);
           tester.view.devicePixelRatio = 1;

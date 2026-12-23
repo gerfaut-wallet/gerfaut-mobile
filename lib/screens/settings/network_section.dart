@@ -15,6 +15,7 @@ import '../../src/state.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/facts.dart';
+import '../../widgets/fitted_text.dart';
 import '../../widgets/notice.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/select_field.dart';
@@ -736,6 +737,8 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     Network network,
     BackendTest? test,
   ) {
+    // Two to a line, words this large would break inside.
+    final perLine = largeText(context) ? 1 : 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -760,32 +763,25 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
             ],
           ),
           children: [
-            for (var row = 0; row < _networkHints.length; row += 2) ...[
+            for (var at = 0; at < _networkHints.length; at += perLine) ...[
+              if (at > 0) const SizedBox(height: GerfautSpacing.sm),
               IntrinsicHeight(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: _NetworkCard(
-                        entry: _networkHints[row],
-                        selected: _networkHints[row].network == network,
-                        onTap: () => _setNetwork(_networkHints[row].network),
+                    for (var i = at; i < at + perLine; i++) ...[
+                      if (i > at) const SizedBox(width: GerfautSpacing.sm),
+                      Expanded(
+                        child: _NetworkCard(
+                          entry: _networkHints[i],
+                          selected: _networkHints[i].network == network,
+                          onTap: () => _setNetwork(_networkHints[i].network),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: GerfautSpacing.sm),
-                    Expanded(
-                      child: _NetworkCard(
-                        entry: _networkHints[row + 1],
-                        selected: _networkHints[row + 1].network == network,
-                        onTap: () =>
-                            _setNetwork(_networkHints[row + 1].network),
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              if (row + 2 < _networkHints.length)
-                const SizedBox(height: GerfautSpacing.sm),
             ],
           ],
         ),
