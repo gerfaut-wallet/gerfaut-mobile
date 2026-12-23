@@ -10,6 +10,8 @@ import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
+import 'package:gerfaut/widgets/graduation.dart';
+import 'package:gerfaut/widgets/wallet_icon.dart';
 
 import 'fakes.dart';
 
@@ -51,7 +53,7 @@ void main() {
 
       expect(find.text('No wallets yet'), findsOneWidget);
       expect(_total, findsNothing);
-      expect(find.text('All wallets'), findsNothing);
+      expect(find.text('ALL WALLETS'), findsNothing);
     });
 
     testWidgets('with one wallet, is its figure', (tester) async {
@@ -59,7 +61,7 @@ void main() {
       await tester.pumpWidget(_app(bridge));
       await tester.pumpAndSettle();
 
-      expect(_inTotal(find.text('All wallets')), findsOneWidget);
+      expect(_inTotal(find.text('ALL WALLETS')), findsOneWidget);
       expect(
         _inTotal(find.textContaining('0.50000000', findRichText: true)),
         findsOneWidget,
@@ -112,6 +114,128 @@ void main() {
       );
     });
 
+    testWidgets('is spread on a ruler, in the order of the rows', (
+      tester,
+    ) async {
+      final bridge = _home([
+        makeMeta(id: 'w1', name: 'A', totalSats: 5000, lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'B', totalSats: 7000, lastSync: _stamp),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final ruler = _inTotal(find.byType(ShareRuler));
+      expect(
+        [
+          for (final share in tester.widget<ShareRuler>(ruler).shares)
+            share.sats,
+        ],
+        [5000, 7000],
+      );
+      // The two rows wear the same icon: on the ruler it would point at
+      // neither.
+      expect(
+        find.descendant(of: ruler, matching: find.byType(WalletGlyph)),
+        findsNothing,
+      );
+
+      // Hidden with the figure, and nothing under it moves.
+      final before = tester.getRect(ruler);
+      ProviderScope.containerOf(tester.element(ruler))
+          .read(maskedProvider.notifier)
+          .toggle();
+      await tester.pumpAndSettle();
+      expect(tester.widget<ShareRuler>(ruler).shares, isEmpty);
+      expect(tester.getRect(ruler), before);
+    });
+
+    testWidgets('each part of the ruler wears the icon of its row', (
+      tester,
+    ) async {
+      final bridge = _home([
+        makeMeta(
+          id: 'w1',
+          name: 'A',
+          totalSats: 5000,
+          lastSync: _stamp,
+          icon: WalletIcon.key,
+        ),
+        makeMeta(
+          id: 'w2',
+          name: 'B',
+          totalSats: 7000,
+          lastSync: _stamp,
+          icon: WalletIcon.shield,
+        ),
+        // Too thin a part for an icon: the row says it.
+        makeMeta(
+          id: 'w3',
+          name: 'C',
+          totalSats: 1,
+          lastSync: _stamp,
+          icon: WalletIcon.landmark,
+        ),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final marks = find.descendant(
+        of: _inTotal(find.byType(ShareRuler)),
+        matching: find.byType(WalletGlyph),
+      );
+      expect(
+        [for (final mark in tester.widgetList<WalletGlyph>(marks)) mark.icon],
+        [WalletIcon.key, WalletIcon.shield],
+      );
+      expect(
+        tester.getCenter(marks.first).dx,
+        lessThan(tester.getCenter(marks.last).dx),
+      );
+    });
+
+    testWidgets(
+      'has no ruler with one wallet, a blank one with nothing known',
+      (tester) async {
+        final one = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
+        await tester.pumpWidget(_app(one));
+        await tester.pumpAndSettle();
+        expect(find.byType(ShareRuler), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        final none = _home([makeMeta(id: 'w1'), makeMeta(id: 'w2', name: 'B')]);
+        await tester.pumpWidget(_app(none));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
+          isEmpty,
+        );
+      },
+    );
+
+    testWidgets('has a blank ruler when two wallets share a coin', (
+      tester,
+    ) async {
+      // The total counts the coin once: parts that add up to more than it
+      // would draw a sum nobody holds.
+      final bridge =
+          _home([
+              makeMeta(id: 'w1', totalSats: 5000, lastSync: _stamp),
+              makeMeta(id: 'w2', name: 'B', totalSats: 2000, lastSync: _stamp),
+            ])
+            ..total = const TotalBalance(
+              network: Network.mainnet,
+              totalSats: 5000,
+              wallets: 2,
+              unsynced: 0,
+            );
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
+        isEmpty,
+      );
+    });
+
     testWidgets('says how many wallets it does not count yet', (tester) async {
       final bridge = _home([
         makeMeta(id: 'w1', name: 'Savings', totalSats: 5000, lastSync: _stamp),
@@ -141,7 +265,7 @@ void main() {
       );
       expect(
         tester.getSemantics(_inTotal(find.byType(MergeSemantics))).label,
-        allOf(contains('All wallets'), contains('Not synced yet')),
+        allOf(contains('ALL WALLETS'), contains('Not synced yet')),
       );
       semantics.dispose();
     });

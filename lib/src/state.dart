@@ -68,6 +68,14 @@ final walletsProvider = FutureProvider<List<WalletMeta>>((ref) async {
   return bridge.listWallets(settings.activeNetwork);
 });
 
+/// Whether no network has a wallet: what tells an empty vault from an
+/// empty network.
+final vaultEmptyProvider = FutureProvider<bool>((ref) async {
+  final bridge = ref.watch(bridgeProvider);
+  await ref.watch(walletsProvider.future);
+  return (await bridge.listWallets()).isEmpty;
+});
+
 /// What the wallets of the active network hold together, each coin
 /// once: read again whenever the list of wallets is, after every sync.
 final totalBalanceProvider = FutureProvider<TotalBalance>((ref) async {
