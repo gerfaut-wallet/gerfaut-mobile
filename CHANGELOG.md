@@ -13,9 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Before a restore, the preview says up to which index each wallet's receive addresses will count as handed out, including a wallet you already watch that the restore moves forward. The message at the end names it too, such as "Travel moved up to index 9". A restore already moved those wallets, without saying so.
 - In the preview of a backup's node settings, a server is marked "without Tor" when its network goes through Tor today and would stop, and "own node" when the backup marks it as yours. A line under the list says what each one changes.
 - In Settings › Network, choosing a public server by name while "Through Tor" is on says "This server is reached without Tor. Only Automatic goes through it."
+- Timelock alerts, in Settings › Notifications, tell you when a path of a wallet is about to open, such as the recovery path of an inheritance plan. Gerfaut can notify you, mark the wallet in the list with the time left, or move it to the top of the list without touching your own order. Everything is off by default. You choose how many days or blocks count as near, which paths to follow, and reminders closer to the date. Each wallet can have its own settings, or none. The Policy page says what is about to open and lets you mute it until the next reminder, until the path opens, or until another coin gets near.
 
 ### Changed
 
+- The Policy page and the UTXOs tab turn a timelock amber under the same limit as the timelock alerts, 30 days unless you change it.
+- A backup that includes the settings carries the timelock alerts too, and the restore preview lists them.
+- The background check and Live also run for the timelock alerts, and stop once both kinds of notification are off. The Android notification channel is now called "Transactions and timelocks"; what you set on it stays.
 - A backup whose wallets are all watched already can still bring their receive addresses up to where the other device went, with "Update receive addresses". No wallet is added twice, and nothing else about them changes. When there is nothing to update, the screen says so instead of showing a button that cannot be pressed.
 - "Report a problem" in Settings › About now opens gerfaut-wallet.com/issues/android, which leads to the issues of this repository.
 - The built-in Tor is arti 0.49, which brings SQLite 3.54.
