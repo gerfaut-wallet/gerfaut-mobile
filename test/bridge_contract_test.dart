@@ -242,6 +242,7 @@ final Map<String, _Entry> _contract = {
   'AbsoluteLock': _reads(AbsoluteLock.fromJson),
   'AddressEntry': _reads(AddressEntry.fromJson),
   'AddressList': _reads(AddressList.fromJson),
+  'AddressReuse': _reads(AddressReuse.fromJson),
   'AddressRow': _reads(AddressRow.fromJson),
   'AlertPaths': _enum(AlertPaths.values, (v) => v.id, AlertPaths.fromId),
   'AppLock': _reads(AppLock.fromJson),

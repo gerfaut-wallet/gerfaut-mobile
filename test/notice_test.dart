@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -93,6 +94,39 @@ void main() {
       tokens.pending.withValues(alpha: 0.25),
     );
   });
+
+  for (final (brightness, tokens) in [
+    (Brightness.light, GerfautTokens.light),
+    (Brightness.dark, GerfautTokens.dark),
+  ]) {
+    testWidgets('the neutral tone is grey, and its button stands out: '
+        '${brightness.name}', (tester) async {
+      await tester.pumpWidget(
+        host(
+          GerfautNotice(
+            tone: NoticeTone.neutral,
+            message: short,
+            actionsBelow: true,
+            action: SecondaryButton(label: 'Unmute', onPressed: () {}),
+          ),
+          brightness: brightness,
+        ),
+      );
+      expect(
+        tester.widget<Text>(find.text(short)).style?.color,
+        tokens.textMuted,
+      );
+      final decoration = decorationOf(tester);
+      expect(decoration.border!.top.color, tokens.border);
+      // The same grey for both, and the button could not be seen.
+      final button = tester.widget<Material>(
+        find
+            .ancestor(of: find.text('Unmute'), matching: find.byType(Material))
+            .first,
+      );
+      expect(button.color, isNot(decoration.color));
+    });
+  }
 
   testWidgets('the dark theme keeps the colored text without the tint', (
     tester,

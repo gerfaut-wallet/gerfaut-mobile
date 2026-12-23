@@ -288,9 +288,13 @@ class _TimelockNoteState extends ConsumerState<_TimelockNote> {
                       ),
                     )
                   else
-                    _MutedPanel(
-                      message: mutedSentence(muted),
+                    // Nothing here asks for attention any more.
+                    GerfautNotice(
+                      tone: NoticeTone.neutral,
+                      icon: LucideIcons.bellOff,
                       liveRegion: _answered,
+                      message: mutedSentence(muted),
+                      actionsBelow: true,
                       action: SecondaryButton(
                         label: 'Unmute',
                         icon: LucideIcons.bell,
@@ -314,64 +318,6 @@ class _TimelockNoteState extends ConsumerState<_TimelockNote> {
                 ],
               ),
             ),
-    );
-  }
-}
-
-/// The note once muted, in the anatomy of a [GerfautNotice] and in
-/// neutrals: nothing here asks for attention any more.
-class _MutedPanel extends StatelessWidget {
-  const _MutedPanel({
-    required this.message,
-    required this.action,
-    required this.liveRegion,
-  });
-
-  final String message;
-  final Widget action;
-  final bool liveRegion;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final style = tokens.bodySmall.copyWith(color: tokens.textMuted);
-    return Semantics(
-      container: true,
-      liveRegion: liveRegion,
-      child: Container(
-        padding: const EdgeInsets.all(GerfautSpacing.sm + GerfautSpacing.xs),
-        decoration: BoxDecoration(
-          color: tokens.surfaceSunken,
-          borderRadius: BorderRadius.circular(GerfautRadius.md),
-          border: Border.all(color: tokens.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FirstLine(
-                  style: style,
-                  child: Icon(
-                    LucideIcons.bellOff,
-                    size: 16,
-                    color: tokens.textMuted,
-                  ),
-                ),
-                const SizedBox(width: GerfautSpacing.sm),
-                Expanded(child: Text(message, style: style)),
-              ],
-            ),
-            const SizedBox(height: GerfautSpacing.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TintedSurface(child: action),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

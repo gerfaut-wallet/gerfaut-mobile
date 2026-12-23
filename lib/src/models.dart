@@ -786,6 +786,7 @@ class TxDetail {
     required this.vsize,
     required this.feeRateSatVb,
     this.extras,
+    this.reusedAddresses = const [],
   });
 
   factory TxDetail.fromJson(Map<String, dynamic> json) {
@@ -802,6 +803,7 @@ class TxDetail {
       extras: json['extras'] == null
           ? null
           : TxExtras.fromJson(json['extras'] as Map<String, dynamic>),
+      reusedAddresses: (json['reused_addresses'] as List).cast<String>(),
     );
   }
 
@@ -811,6 +813,9 @@ class TxDetail {
   final int vsize;
   final double? feeRateSatVb;
   final TxExtras? extras;
+
+  /// The wallet's own addresses in it that are reused.
+  final List<String> reusedAddresses;
 }
 
 /// One unspent output.
@@ -824,6 +829,7 @@ class UtxoInfo {
     required this.confirmations,
     required this.keychain,
     required this.derivationIndex,
+    this.reused = false,
   });
 
   factory UtxoInfo.fromJson(Map<String, dynamic> json) {
@@ -836,6 +842,7 @@ class UtxoInfo {
       confirmations: json['confirmations'] as int,
       keychain: json['keychain'] as String?,
       derivationIndex: json['derivation_index'] as int?,
+      reused: json['reused'] as bool,
     );
   }
 
@@ -850,6 +857,9 @@ class UtxoInfo {
   final int confirmations;
   final String? keychain;
   final int? derivationIndex;
+
+  /// The address holding it is reused.
+  final bool reused;
 
   String get outpoint => '$txid:$vout';
 }
@@ -895,6 +905,7 @@ class AddressRow {
     required this.address,
     required this.used,
     required this.balanceSats,
+    this.reused = false,
   });
 
   factory AddressRow.fromJson(Map<String, dynamic> json) {
@@ -903,6 +914,7 @@ class AddressRow {
       address: json['address'] as String,
       used: json['used'] as bool,
       balanceSats: json['balance_sats'] as int,
+      reused: json['reused'] as bool,
     );
   }
 
@@ -914,6 +926,63 @@ class AddressRow {
 
   /// Sum of the unspent outputs currently on this address.
   final int balanceSats;
+
+  /// At least two transactions paid it; never in a wallet with one
+  /// address to give.
+  final bool reused;
+}
+
+/// What the core says of the addresses several transactions paid.
+sealed class AddressReuse {
+  const AddressReuse();
+
+  factory AddressReuse.fromJson(Map<String, dynamic> json) {
+    List<AddressRow> rows(String key) => (json[key] as List)
+        .map((row) => AddressRow.fromJson(row as Map<String, dynamic>))
+        .toList();
+    return switch (json['kind']) {
+      'addresses' => ReusedAddresses(
+        count: json['count'] as int,
+        external: rows('external'),
+        internal: rows('internal'),
+        truncated: json['truncated'] as bool,
+      ),
+      'one_address' => OneAddressPaid(
+        payments: json['payments'] as int,
+        partial: json['partial'] as bool,
+      ),
+      final other => throw FormatException('unknown address reuse: $other'),
+    };
+  }
+}
+
+/// The reused addresses of a wallet that gives a new one each time.
+class ReusedAddresses extends AddressReuse {
+  const ReusedAddresses({
+    this.count = 0,
+    this.external = const [],
+    this.internal = const [],
+    this.truncated = false,
+  });
+
+  /// All of them, past the cap of the lists too.
+  final int count;
+  final List<AddressRow> external;
+  final List<AddressRow> internal;
+
+  /// A keychain has more of them than are listed.
+  final bool truncated;
+}
+
+/// A wallet with one address to give, which every payment goes to.
+class OneAddressPaid extends AddressReuse {
+  const OneAddressPaid({required this.payments, required this.partial});
+
+  /// The transactions that paid it.
+  final int payments;
+
+  /// Older transactions are left to load, and not counted.
+  final bool partial;
 }
 
 /// Revealed addresses of a wallet, by keychain, capped by the core.
@@ -922,6 +991,7 @@ class AddressList {
     required this.external,
     required this.internal,
     this.truncated = false,
+    this.reuse = const ReusedAddresses(),
   });
 
   factory AddressList.fromJson(Map<String, dynamic> json) {
@@ -933,6 +1003,7 @@ class AddressList {
           .map((row) => AddressRow.fromJson(row as Map<String, dynamic>))
           .toList(),
       truncated: json['truncated'] as bool? ?? false,
+      reuse: AddressReuse.fromJson(json['reuse'] as Map<String, dynamic>),
     );
   }
 
@@ -944,6 +1015,8 @@ class AddressList {
 
   /// True when a keychain had more rows than the core's cap.
   final bool truncated;
+
+  final AddressReuse reuse;
 }
 
 /// Keep only one direction of transactions in an export.

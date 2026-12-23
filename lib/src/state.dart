@@ -1223,7 +1223,7 @@ class HistoryController extends Notifier<Set<String>> {
 
   /// Returns how many transactions were added, or null when a round is
   /// already in flight. Rethrows the core error after refreshing the
-  /// snapshot, so the caller can state what went wrong.
+  /// wallet's views, so the caller can state what went wrong.
   Future<int?> loadMore(String walletId) async {
     if (state.contains(walletId)) return null;
     state = {...state, walletId};
@@ -1232,6 +1232,8 @@ class HistoryController extends Notifier<Set<String>> {
     } finally {
       state = {...state}..remove(walletId);
       ref.invalidate(snapshotProvider(walletId));
+      // Receive says how many of the loaded transactions paid the address.
+      ref.invalidate(addressListProvider(walletId));
     }
   }
 }

@@ -271,6 +271,7 @@ class UtxoRow extends ConsumerWidget {
         formatBlocks(utxo.confirmations),
       ?delay?.text,
       address != null ? truncateMiddle(address, head: 6, tail: 4) : _noAddress,
+      if (utxo.reused) 'reused address',
       _spokenOutpoint(utxo),
     ].join(', ');
     final Widget name;
@@ -320,14 +321,19 @@ class UtxoRow extends ConsumerWidget {
             _Glyph(status: utxo.status, confirmations: utxo.confirmations),
             const SizedBox(width: GerfautSpacing.sm),
             Expanded(
-              child: delay == null
+              child: delay == null && !utxo.reused
                   ? name
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         name,
-                        _CoinDelayLine(delay: delay, style: tokens.bodySmall),
+                        if (delay != null)
+                          _CoinDelayLine(delay: delay, style: tokens.bodySmall),
+                        if (utxo.reused) ...[
+                          const SizedBox(height: GerfautSpacing.xs),
+                          const ReusedMark(),
+                        ],
                       ],
                     ),
             ),
@@ -520,7 +526,13 @@ class UtxoSheet extends ConsumerWidget {
             field(
               'Address',
               address != null
-                  ? identifier(address, 'address')
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        identifier(address, 'address'),
+                        if (utxo.reused) const ReusedMark(),
+                      ],
+                    )
                   : Text(
                       _noAddress,
                       style: tokens.bodySmall.copyWith(color: tokens.textMuted),

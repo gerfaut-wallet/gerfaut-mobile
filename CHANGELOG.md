@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In the preview of a backup's node settings, a server is marked "without Tor" when its network goes through Tor today and would stop, and "own node" when the backup marks it as yours. A line under the list says what each one changes.
 - In Settings › Network, choosing a public server by name while "Through Tor" is on says "This server is reached without Tor. Only Automatic goes through it."
 - Timelock alerts, in Settings › Notifications, tell you when a path of a wallet is about to open, such as the recovery path of an inheritance plan. Gerfaut can notify you, mark the wallet in the list with the time left, or move it to the top of the list without touching your own order. Everything is off by default. You choose how many days or blocks count as near, which paths to follow, and reminders closer to the date. Each wallet can have its own settings, or none. The Policy page says what is about to open and lets you mute it until the next reminder, until the path opens, or until another coin gets near.
+- Gerfaut marks an address "Reused" once at least two transactions have paid it, change addresses included. The mark shows on the Receive screen, on the coins of the UTXOs tab, and under your own addresses in a transaction. The Receive screen says how many there are and what it changes: anyone who knows such an address can link its payments together, and your bitcoin is not at risk. "Show them" lists only those. A payment still in the mempool counts, and one that was replaced does not. A wallet with a single address has no mark, only a line with the number of transactions that paid it. Everything is worked out on your device, without any new request to a server.
 
 ### Changed
 
@@ -35,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Over Electrum, a watched address that showed a spend as a payment received for its change, read that way by an earlier version, is corrected at the next sync.
 - On a very active watched address, an older transaction you had loaded could leave the list at the next sync. It stays now. The balance was right all along.
 - When Gerfaut wears its calculator disguise and cannot start, you can take a screenshot of the calculator, as you can when the app is locked. The window is protected again before a wallet shows.
+- On a wallet that watches a single address, the list of transactions could skip some of them, without "Load older transactions" to bring them back, when more than a thousand had been confirmed since the last sync. The list now stops where the sync did, and "Load older transactions" reads the rest. A wallet that already has such a gap shows its whole history again once you remove it and add it back.
 
 ### Security
 

@@ -9,6 +9,7 @@ import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/status_pill.dart';
 
 import 'core_policies.dart';
 import 'fakes.dart';
@@ -225,6 +226,43 @@ void main() {
     expect(
       find.bySemanticsLabel(
         RegExp(r'^0\.00654321 BTC, [^,]*€[^,]*, Confirmed'),
+      ),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a coin on a reused address says so, on its row and in its '
+      'sheet', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final bridge = _bridge();
+    final coin = bridge.utxoMap['w1']!.first;
+    bridge.utxoMap['w1'] = [
+      UtxoInfo(
+        txid: coin.txid,
+        vout: coin.vout,
+        address: coin.address,
+        valueSats: coin.valueSats,
+        status: coin.status,
+        confirmations: coin.confirmations,
+        keychain: coin.keychain,
+        derivationIndex: coin.derivationIndex,
+        reused: true,
+      ),
+      bridge.utxoMap['w1']!.last,
+    ];
+    await _pump(tester, bridge);
+    await _openTab(tester, 'UTXOs');
+    expect(find.byType(ReusedMark), findsOneWidget);
+    // The row is read as one sentence: the mark is a part of it.
+    expect(find.bySemanticsLabel(RegExp('reused address')), findsOneWidget);
+
+    await tester.tap(find.byType(UtxoRow).first);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(UtxoSheet),
+        matching: find.byType(ReusedMark),
       ),
       findsOneWidget,
     );

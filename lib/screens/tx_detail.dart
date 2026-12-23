@@ -125,6 +125,7 @@ class _Detail extends ConsumerWidget {
           entries: detail.inputs,
           side: _IoSide.input,
           extras: extras,
+          reused: detail.reusedAddresses,
           coinbaseValue: outputTotal,
           tokens: tokens,
         ),
@@ -136,6 +137,7 @@ class _Detail extends ConsumerWidget {
           entries: detail.outputs,
           side: _IoSide.output,
           extras: extras,
+          reused: detail.reusedAddresses,
           coinbaseValue: null,
           tokens: tokens,
         ),
@@ -832,6 +834,7 @@ class _IoList extends StatelessWidget {
     required this.entries,
     required this.side,
     required this.extras,
+    required this.reused,
     required this.coinbaseValue,
     required this.tokens,
   });
@@ -840,6 +843,9 @@ class _IoList extends StatelessWidget {
   final List<TxIo> entries;
   final _IoSide side;
   final TxExtras? extras;
+
+  /// The wallet's own addresses that are reused.
+  final List<String> reused;
 
   /// Sum of the outputs: what a coinbase input actually creates.
   final int? coinbaseValue;
@@ -870,6 +876,7 @@ class _IoList extends StatelessWidget {
             side: side,
             coinbase: coinbase,
             extras: extras,
+            reused: io.isMine && reused.contains(io.address),
             coinbaseValue: coinbaseValue,
             tokens: tokens,
           ),
@@ -886,6 +893,7 @@ class _IoRow extends StatelessWidget {
     required this.side,
     required this.coinbase,
     required this.extras,
+    required this.reused,
     required this.coinbaseValue,
     required this.tokens,
   });
@@ -894,6 +902,7 @@ class _IoRow extends StatelessWidget {
   final _IoSide side;
   final bool coinbase;
   final TxExtras? extras;
+  final bool reused;
   final int? coinbaseValue;
   final GerfautTokens tokens;
 
@@ -909,6 +918,7 @@ class _IoRow extends StatelessWidget {
         side: side,
         coinbase: coinbase,
         extras: extras,
+        reused: reused,
         tokens: tokens,
       ),
       amount: UnitAmount(sats: value, tokens: tokens),
@@ -924,6 +934,7 @@ class _IoIdentity extends StatelessWidget {
     required this.side,
     required this.coinbase,
     required this.extras,
+    required this.reused,
     required this.tokens,
   });
 
@@ -931,6 +942,7 @@ class _IoIdentity extends StatelessWidget {
   final _IoSide side;
   final bool coinbase;
   final TxExtras? extras;
+  final bool reused;
   final GerfautTokens tokens;
 
   /// "block 148 589 · Foundry USA": a coinbase input spends nothing,
@@ -990,6 +1002,7 @@ class _IoIdentity extends StatelessWidget {
       // every wallet row, on the screen with the least room to spare.
       lines = [
         AddressChip(value: io.address!, head: 10, tail: 8, emphasis: io.isMine),
+        if (reused) const ReusedMark(),
       ];
     } else {
       lines = [
