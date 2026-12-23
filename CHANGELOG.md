@@ -18,6 +18,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The home screen shows the total of your wallets as its largest figure, above a single list with a row for each wallet. From two wallets on, a ruler under the total shows the share of each. It is blank while balances are hidden, and also when two wallets hold the same coin. A timelock alert or a failed sync is written under the wallet it concerns.
+- Transactions are grouped by month. The name of the month comes with a scale of its days, with a mark above the line for a day that received and below it for a day that spent.
+- The Receive screen writes the address in groups of four characters, so you can compare it with your signing device one group at a time. The enlarged QR code and its address stand on a white sheet. The address used to be written over the page, where it could not be read.
+- Amounts grow with the text size of your phone, and so do the icons beside words. An amount used to shrink until it fit on one line.
+- On the Policy screen, a ruler shows how much of the wait before a path opens is over, and an estimated date reads "Around Aug 15, 2027", without a time. On the Export screen, a ruler shows which part of the wallet's history the dates you pick cover.
+- In "Add a wallet" and on the Broadcast screen, the text field, "Import a file" and "Scan a QR code" share one frame.
+- Before you add a first wallet, the home screen lists what Gerfaut can watch: a descriptor, an extended public key or an address. A network without a wallet, while you have some on another one, now says so in its own words.
+- In Settings › Wallets, Rename, Icon, Rescan and Remove share one bar under each wallet.
+- Long screens scroll under the system's navigation bar instead of stopping above it.
 - The Policy page and the UTXOs tab turn a timelock amber under the same limit as the timelock alerts, 30 days unless you change it.
 - A backup that includes the settings carries the timelock alerts too, and the restore preview lists them.
 - The background check and Live also run for the timelock alerts, and stop once both kinds of notification are off. The Android notification channel is now called "Transactions and timelocks"; what you set on it stays.
