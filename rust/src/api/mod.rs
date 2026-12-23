@@ -27,6 +27,7 @@ use gerfaut_core::lock::LockKind;
 use gerfaut_core::manager::WalletSync;
 use gerfaut_core::prefs::PreferencesChange;
 use gerfaut_core::store::VaultKey;
+use gerfaut_core::timelock::{TimelockAlertsChange, WalletTimelockAlerts};
 use gerfaut_core::wallet::meta::WalletIcon;
 use gerfaut_core::wallet::snapshot::SyncReport;
 use gerfaut_core::{CoreError, Network, WalletManager};
@@ -355,6 +356,66 @@ pub async fn set_wallet_live_pinned(id: String, pinned: bool) -> String {
 pub async fn reorder_wallets(ids: Vec<String>) -> String {
     let manager = try_json!(manager());
     reply_ok(manager.reorder_wallets(&ids).await)
+}
+
+// --- timelock alerts ---------------------------------------------------
+
+/// Changes some of the timelock alerts, from a serialized
+/// `TimelockAlertsChange` (the fields left out keep their value), and
+/// returns them all as stored, a serialized `TimelockAlerts`. They are
+/// read with the settings ([`get_settings`]).
+pub async fn set_timelock_settings(change_json: String) -> String {
+    let manager = try_json!(manager());
+    let change: TimelockAlertsChange = try_json!(from_json(&change_json, "TimelockAlertsChange"));
+    reply(manager.set_timelock_settings(change).await)
+}
+
+/// Gives one wallet a threshold or paths of its own, or leaves it out of
+/// the alerts, from a serialized `WalletTimelockAlerts`; its default
+/// follows the settings. Read back with the wallet ([`list_wallets`]).
+pub async fn set_wallet_timelock_alerts(id: String, alerts_json: String) -> String {
+    let manager = try_json!(manager());
+    let alerts: WalletTimelockAlerts = try_json!(from_json(&alerts_json, "WalletTimelockAlerts"));
+    reply_ok(manager.set_wallet_timelock_alerts(&id, alerts).await)
+}
+
+/// The ids of the wallets of a network whose descriptor holds a
+/// timelock, in the order of the list. Returns a serialized
+/// `Vec<String>`.
+pub async fn wallets_with_timelocks(network: String) -> String {
+    let network = try_json!(parse_network(&network));
+    let manager = try_json!(manager());
+    to_json(&manager.wallets_with_timelocks(network).await)
+}
+
+/// The wallets of a network whose timelocks are near or open, the most
+/// pressing first, a muted one included. Empty while the badge, the
+/// raise to the top and the notifications are all off. Returns a
+/// serialized `Vec<TimelockAlert>`.
+pub async fn timelock_alerts(network: String) -> String {
+    let network = try_json!(parse_network(&network));
+    let manager = try_json!(manager());
+    to_json(&manager.timelock_alerts(network).await)
+}
+
+/// Mutes the alert of a wallet until its next reminder, its path
+/// opening, or another coin coming near; or brings it back.
+pub async fn mute_timelock_alert(id: String, muted: bool) -> String {
+    let manager = try_json!(manager());
+    reply_ok(manager.mute_timelock_alert(&id, muted).await)
+}
+
+/// The timelocks to announce now, as notifications ready to post, in
+/// the words of the core and off the budget of [`live_notices`].
+/// `context_json` is a `notice::Context`. What it returns is recorded as
+/// said and never returned again, to any isolate: ask only when it can
+/// be posted, neither disguised nor refused by the system, and post it
+/// all. Returns a serialized `Vec<Notice>`, empty while the preference
+/// `notify_timelocks` is off.
+pub async fn timelock_notices(context_json: String) -> String {
+    let context: notice::Context = try_json!(from_json(&context_json, "notice context"));
+    let manager = try_json!(manager());
+    reply(manager.timelock_notices(&context).await)
 }
 
 // --- views -------------------------------------------------------------
