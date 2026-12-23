@@ -8,11 +8,13 @@ import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/export.dart';
 import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/documents.dart';
+import 'package:gerfaut/src/ledger.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/share.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
+import 'package:gerfaut/widgets/graduation.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 import 'package:gerfaut/widgets/toast.dart';
@@ -108,6 +110,51 @@ void main() {
     await tester.tap(pendingSwitch);
     await tester.pumpAndSettle();
     expect(find.text('2 of 3 transactions selected'), findsOneWidget);
+  });
+
+  testWidgets('the ruler shows what the choices keep', (tester) async {
+    await tester.pumpWidget(exportApp(makeBridge(), FakeCsvSharer()));
+    await tester.pumpAndSettle();
+    List<SpreadMark> marks() =>
+        tester.widget<RangeScale>(find.byType(RangeScale)).spread.marks;
+
+    expect(marks(), const [
+      SpreadMark(0, received: true),
+      SpreadMark(1, sent: true),
+    ]);
+
+    await tester.tap(find.text('Sent'));
+    await tester.pumpAndSettle();
+    expect(marks(), const [
+      SpreadMark(0, received: false),
+      SpreadMark(1, sent: true),
+    ]);
+  });
+
+  testWidgets('what waits is counted beside the ruler, and has no say '
+      'between two dates', (tester) async {
+    final bridge = makeBridge();
+    await tester.pumpWidget(exportApp(bridge, FakeCsvSharer()));
+    await tester.pumpAndSettle();
+    expect(find.text('1 pending, no date yet'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byType(GerfautSwitch),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    GerfautSwitch pending() => tester.widget(find.byType(GerfautSwitch));
+    expect(pending().value, isTrue);
+    expect(pending().onChanged, isNotNull);
+
+    await tester.ensureVisible(find.text('From'));
+    await tester.tap(find.text('From'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(pending().value, isFalse);
+    expect(pending().onChanged, isNull);
+    expect(find.text('1 pending, no date yet'), findsNothing);
   });
 
   testWidgets('the direction filter is the shared choice group', (

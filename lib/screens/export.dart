@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../src/bridge.dart';
 import '../src/documents.dart';
 import '../src/format.dart';
+import '../src/ledger.dart';
 import '../src/lock.dart';
 import '../src/models.dart';
 import '../src/share.dart';
@@ -17,11 +18,15 @@ import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/choice_group.dart';
 import '../widgets/facts.dart';
+import '../widgets/fitted_text.dart';
+import '../widgets/graduation.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
+import '../widgets/section_card.dart';
 import '../widgets/setting_switch.dart';
 import '../widgets/toast.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
 
 /// Where an exported file goes: written where the user points, or
@@ -191,6 +196,12 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
     final failed = snapshotAsync.hasError && !snapshotAsync.isLoading;
     final total = snapshot?.txs.length ?? 0;
     final selected = snapshot?.txs.where(_passes).length ?? 0;
+    final spread = snapshot == null ? null : spreadOf(snapshot.txs, _passes);
+    // Chosen, and nowhere on the ruler.
+    final undated =
+        snapshot?.txs.where((tx) => !tx.status.confirmed && _passes(tx)) ??
+        const <TxSummary>[];
+    final bounded = _from != null || _to != null;
     final chosen = snapshot != null && selected > 0;
     final ready = chosen && !_exporting;
 
@@ -198,53 +209,93 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       appBar: GerfautAppBar.text('Export'),
       body: SafeArea(
         child: ReadableWidth(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(GerfautSpacing.md),
-                  children: [
-                    Text(
-                      "This wallet's transaction history as a CSV file.",
-                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-                    ),
-                    const SizedBox(height: GerfautSpacing.md),
-                    OpeningPlace(
-                      child: failed
-                          ? Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: GerfautSpacing.md,
+          child: PinnedFoot(
+            page: ListView(
+              padding: const EdgeInsets.all(GerfautSpacing.md),
+              children: [
+                Text(
+                  "This wallet's transaction history as a CSV file.",
+                  style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                ),
+                const SizedBox(height: GerfautSpacing.md),
+                OpeningPlace(
+                  child: failed
+                      ? Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: GerfautSpacing.md,
+                          ),
+                          child: LoadFailure(
+                            what: 'The transactions',
+                            error: snapshotAsync.error,
+                            centered: false,
+                            onRetry: () => ref.invalidate(
+                              snapshotProvider(widget.walletId),
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+                // It changes what the file holds, so it is a note and
+                // not a line of grey.
+                OpeningPlace(
+                  child: (snapshot?.truncated ?? false)
+                      ? const Padding(
+                          padding: EdgeInsets.only(bottom: GerfautSpacing.md),
+                          child: GerfautNotice(
+                            tone: NoticeTone.info,
+                            message:
+                                'Only the loaded transactions export. '
+                                'Load older transactions first for a '
+                                'complete file.',
+                          ),
+                        )
+                      : null,
+                ),
+                SectionCard.untitled(
+                  // How much of the history the choices above keep. It
+                  // arrives in a fade; once there, a new count replaces
+                  // the last in the same frame.
+                  foot: snapshot == null && failed
+                      ? null
+                      : FadeInPlace(
+                          state: snapshot != null,
+                          alignment: Alignment.centerLeft,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                snapshot != null
+                                    ? '$selected of $total transaction'
+                                          '${total == 1 ? '' : 's'} selected'
+                                    : 'Loading…',
+                                style: tokens.figureOf(),
                               ),
-                              child: LoadFailure(
-                                what: 'The transactions',
-                                error: snapshotAsync.error,
-                                centered: false,
-                                onRetry: () => ref.invalidate(
-                                  snapshotProvider(widget.walletId),
+                              if (spread != null) ...[
+                                const SizedBox(height: GerfautSpacing.sm),
+                                RangeScale(
+                                  spread: spread,
+                                  from: _fromSecs,
+                                  to: _toSecs,
                                 ),
-                              ),
-                            )
-                          : null,
-                    ),
-                    // It changes what the file holds, so it is a note and
-                    // not a line of grey.
-                    OpeningPlace(
-                      child: (snapshot?.truncated ?? false)
-                          ? const Padding(
-                              padding: EdgeInsets.only(
-                                bottom: GerfautSpacing.md,
-                              ),
-                              child: GerfautNotice(
-                                tone: NoticeTone.info,
-                                message:
-                                    'Only the loaded transactions export. '
-                                    'Load older transactions first for a '
-                                    'complete file.',
-                              ),
-                            )
-                          : null,
-                    ),
+                                const SizedBox(height: GerfautSpacing.xs),
+                                _RangeEnds(spread: spread),
+                                if (undated.isNotEmpty) ...[
+                                  const SizedBox(height: GerfautSpacing.xs),
+                                  Text(
+                                    '${undated.length} pending, '
+                                    'no date yet',
+                                    style: tokens.figureOf(
+                                      size: 12,
+                                      color: tokens.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ],
+                          ),
+                        ),
+                  children: [
                     FieldLabel('Date range', tokens: tokens),
                     const SizedBox(height: GerfautSpacing.sm),
                     Row(
@@ -297,95 +348,130 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                       hint:
                           'Pending transactions have no date yet: they only '
                           'export without date bounds.',
-                      value: _includePending,
-                      onChanged: (value) =>
-                          setState(() => _includePending = value),
+                      // Between two dates it has no say.
+                      value: _includePending && !bounded,
+                      onChanged: bounded
+                          ? null
+                          : (value) => setState(() => _includePending = value),
                     ),
                   ],
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(GerfautSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // The count arrives in a fade; once there, a new count
-                    // replaces the last in the same frame.
-                    OpeningPlace(
-                      child: snapshot == null && failed
-                          ? null
-                          : FadeInPlace(
-                              state: snapshot != null,
-                              alignment: Alignment.topCenter,
-                              child: snapshot != null
-                                  ? Text(
-                                      '$selected of $total transactions '
-                                      'selected',
-                                      style: tokens.figureOf(
-                                        color: tokens.textMuted,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    )
-                                  : Text(
-                                      'Loading…',
-                                      style: tokens.bodySmall.copyWith(
-                                        color: tokens.textMuted,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
+              ],
+            ),
+            foot: Padding(
+              padding: const EdgeInsets.all(GerfautSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Amber: nothing is at risk, the file simply did not
+                  // get where it was going, and the other side's words
+                  // say why when it had any.
+                  OpeningPlace(
+                    child: _failure == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(
+                              bottom: GerfautSpacing.md,
                             ),
-                    ),
-                    // Amber: nothing is at risk, the file simply did not
-                    // get where it was going, and the other side's words
-                    // say why when it had any.
-                    OpeningPlace(
-                      child: _failure == null
-                          ? null
-                          : Padding(
-                              padding: const EdgeInsets.only(
-                                top: GerfautSpacing.sm,
-                              ),
-                              child: GerfautNotice(
-                                tone: NoticeTone.info,
-                                message: _failure!.message,
-                                detail: _failure!.detail,
-                                liveRegion: true,
-                              ),
+                            child: GerfautNotice(
+                              tone: NoticeTone.info,
+                              message: _failure!.message,
+                              detail: _failure!.detail,
+                              liveRegion: true,
                             ),
-                    ),
-                    const SizedBox(height: GerfautSpacing.sm),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PrimaryButton(
-                            label: _exporting ? 'Exporting…' : 'Save file',
-                            icon: LucideIcons.save,
-                            expand: true,
-                            busy: _exporting,
-                            onPressed: chosen
-                                ? () => _export(snapshot, _Destination.file)
-                                : null,
                           ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PrimaryButton(
+                          label: _exporting ? 'Exporting…' : 'Save file',
+                          icon: LucideIcons.save,
+                          expand: true,
+                          busy: _exporting,
+                          onPressed: chosen
+                              ? () => _export(snapshot, _Destination.file)
+                              : null,
                         ),
-                        const SizedBox(width: GerfautSpacing.sm),
-                        Expanded(
-                          child: SecondaryButton(
-                            label: 'Share',
-                            icon: LucideIcons.share2,
-                            onPressed: ready
-                                ? () => _export(snapshot, _Destination.share)
-                                : null,
-                          ),
+                      ),
+                      const SizedBox(width: GerfautSpacing.sm),
+                      Expanded(
+                        child: SecondaryButton(
+                          label: 'Share',
+                          icon: LucideIcons.share2,
+                          onPressed: ready
+                              ? () => _export(snapshot, _Destination.share)
+                              : null,
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The days the loaded history starts and ends on, under the two ends of
+/// its ruler, and between them the names of its longer notches, as many as
+/// stand clear of one another.
+class _RangeEnds extends StatelessWidget {
+  const _RangeEnds({required this.spread});
+
+  final HistorySpread spread;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final style = tokens.figureOf(size: 12, color: tokens.textMuted);
+    final scaler = MediaQuery.textScalerOf(context);
+    final first = formatDate(spread.start);
+    final last = formatDate(spread.end);
+    Text day(String said, String date) =>
+        Text(date, semanticsLabel: '$said $date', style: style);
+
+    return LayoutBuilder(
+      builder: (context, room) {
+        final names = <Widget>[];
+        // The end of what is already written on the line.
+        var written = textWidth(first, style, scaler) + GerfautSpacing.md;
+        final limit =
+            room.maxWidth - textWidth(last, style, scaler) - GerfautSpacing.md;
+        for (final notch in calendarOf(spread.start, spread.end)) {
+          final name = notch.name;
+          if (name == null) continue;
+          final width = textWidth(name, style, scaler);
+          final left = notch.at * (room.maxWidth - 1) - width / 2;
+          if (left < written || left + width > limit) continue;
+          written = left + width + GerfautSpacing.md;
+          names.add(
+            Positioned(
+              left: left,
+              child: ExcludeSemantics(child: Text(name, style: style)),
+            ),
+          );
+        }
+        return Stack(
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: GerfautSpacing.sm,
+                children: [
+                  day('First loaded transaction:', first),
+                  day('Last:', last),
+                ],
+              ),
+            ),
+            ...names,
+          ],
+        );
+      },
     );
   }
 }
