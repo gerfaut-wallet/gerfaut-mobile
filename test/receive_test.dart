@@ -1012,6 +1012,240 @@ void main() {
     });
   });
 
+  group('reused addresses', () {
+    AddressRow twice(int index) => AddressRow(
+      index: index,
+      address: 'bc1qaddress$index',
+      used: true,
+      balanceSats: 0,
+      reused: true,
+    );
+
+    /// Three receive addresses and one change address, one of them paid
+    /// twice, and another past what the audit list can hold.
+    FakeBridge reusing() => bridgeWith(
+      AddressList(
+        external: [twice(0), row(1, used: true), row(2)],
+        internal: [row(9, used: true)],
+        reuse: ReusedAddresses(count: 2, external: [twice(0), twice(431)]),
+      ),
+    );
+
+    testWidgets('marks the address, and only that one', (tester) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(receiveApp(reusing()));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReusedMark), findsOneWidget);
+      // A fact, not an alarm: neither the red of "Used" nor an amber.
+      expect(
+        tester.widget<Text>(find.text('Reused')).style!.color,
+        GerfautTokens.light.textMuted,
+      );
+    });
+
+    testWidgets('counts them once, lists them alone and comes back', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(receiveApp(reusing()));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('2 addresses were used for more than one payment.'),
+        findsOneWidget,
+      );
+      expect(find.text('431'), findsNothing);
+
+      await tester.tap(find.text('Show them'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReusedMark), findsNWidgets(2));
+      expect(find.text('Fresh'), findsNothing);
+      // One the audit list is too long to hold is here as well.
+      expect(find.text('431'), findsOneWidget);
+      expect(find.text('No address in this list was reused.'), findsOneWidget);
+
+      await tester.tap(find.text('Back to the list'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReusedMark), findsOneWidget);
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    testWidgets('does not list them alone again once none was left', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = reusing();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show them'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fresh'), findsNothing);
+
+      // The second payment was replaced, then another one arrived.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ReceiveScreen)),
+      );
+      final reused = bridge.addressLists['w1']!;
+      bridge.addressLists['w1'] = AddressList(
+        external: [row(0, used: true), row(2)],
+        internal: const [],
+      );
+      container.invalidate(addressListProvider('w1'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('more than one payment'), findsNothing);
+      bridge.addressLists['w1'] = reused;
+      container.invalidate(addressListProvider('w1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show them'), findsOneWidget);
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    testWidgets('a card stays unfolded when the note comes', (tester) async {
+      useTallSurface(tester);
+      final change = [for (var i = 20; i < 28; i++) row(i, used: true)];
+      final bridge = bridgeWith(
+        AddressList(external: [row(0, used: true)], internal: change),
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('27'), findsNothing);
+      await tester.tap(find.text('Show all 8'));
+      await tester.pumpAndSettle();
+      expect(find.text('27'), findsOneWidget);
+
+      bridge.addressLists['w1'] = AddressList(
+        external: [twice(0)],
+        internal: change,
+        reuse: ReusedAddresses(count: 1, external: [twice(0)]),
+      );
+      ProviderScope.containerOf(tester.element(find.byType(ReceiveScreen)))
+          .invalidate(addressListProvider('w1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show it'), findsOneWidget);
+      expect(find.text('27'), findsOneWidget);
+    });
+
+    testWidgets('the count follows the older history as it loads', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = bridgeWith(
+        AddressList(
+          external: [row(0, used: true)],
+          internal: const [],
+          reuse: const OneAddressPaid(payments: 12, partial: true),
+        ),
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('loaded so far, 12 paid'), findsOneWidget);
+
+      bridge.addressLists['w1'] = AddressList(
+        external: [row(0, used: true)],
+        internal: const [],
+        reuse: const OneAddressPaid(payments: 31, partial: false),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ReceiveScreen)),
+      );
+      await container.read(historyProvider.notifier).loadMore('w1');
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('31 transactions paid this address'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('says nothing when no address was reused', (tester) async {
+      useTallSurface(tester);
+      await tester.pumpWidget(
+        receiveApp(
+          bridgeWith(
+            AddressList(external: [row(0, used: true)], internal: const []),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('more than one payment'), findsNothing);
+      expect(find.byType(ReusedMark), findsNothing);
+    });
+
+    testWidgets('never lists the reused and the unused together', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = reusing();
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(bridge.appPrefs['receive.unused_only'], '1');
+
+      await tester.tap(find.text('Show them'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<GerfautSwitch>(find.byType(GerfautSwitch)).value,
+        isFalse,
+      );
+      expect(find.byType(ReusedMark), findsNWidgets(2));
+      // Stepped back, not undone: what the person set is kept.
+      expect(bridge.appPrefs['receive.unused_only'], '1');
+
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReusedMark), findsNothing);
+      expect(find.text('Fresh'), findsOneWidget);
+    });
+
+    for (final (reuse, said) in const [
+      (
+        OneAddressPaid(payments: 1204, partial: false),
+        'transactions paid this address, and anyone who knows it can link '
+            'them together.',
+      ),
+      (
+        OneAddressPaid(payments: 12, partial: true),
+        'Of the transactions loaded so far, 12 paid this address, and '
+            'anyone who knows it can link them together.',
+      ),
+      (OneAddressPaid(payments: 1, partial: false), null),
+    ]) {
+      testWidgets('one address, ${reuse.payments} paid: '
+          '${said == null ? 'nothing' : 'one line'}, no mark', (tester) async {
+        useTallSurface(tester);
+        await tester.pumpWidget(
+          receiveApp(
+            bridgeWith(
+              AddressList(
+                external: [row(0, used: true)],
+                internal: const [],
+                reuse: reuse,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(said ?? 'paid this address'),
+          said == null ? findsNothing : findsOneWidget,
+        );
+        expect(find.byType(ReusedMark), findsNothing);
+        expect(find.text('Show them'), findsNothing);
+      });
+    }
+
+    testWidgets('fits a narrow phone at twice the text', (tester) async {
+      tester.view.physicalSize = const Size(360, 5000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(receiveApp(reusing()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(ReusedMark), findsOneWidget);
+    });
+  });
+
   group('address state pills', () {
     /// Decoration of the pill carrying [label].
     BoxDecoration pill(WidgetTester tester, String label) {

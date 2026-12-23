@@ -16,6 +16,7 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
 import 'package:gerfaut/widgets/icon_chip.dart';
+import 'package:gerfaut/widgets/status_pill.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'fakes.dart';
@@ -25,7 +26,11 @@ final String _txid = 'f' * 64;
 /// A transaction that puts every wallet role on the page at once — an
 /// input spent, an output received, an output that came back as change
 /// — plus the raw bytes, so all five sections exist.
-TxDetail _detail({List<TxIo>? inputs, List<TxIo>? outputs}) {
+TxDetail _detail({
+  List<TxIo>? inputs,
+  List<TxIo>? outputs,
+  List<String> reused = const [],
+}) {
   return TxDetail(
     summary: TxSummary(
       txid: _txid,
@@ -66,6 +71,7 @@ TxDetail _detail({List<TxIo>? inputs, List<TxIo>? outputs}) {
       sigops: 8,
       rawHex: '0200000001abcdef',
     ),
+    reusedAddresses: reused,
   );
 }
 
@@ -151,6 +157,23 @@ void main() {
     expect(find.text('DATE'), findsOneWidget);
     expect(find.text('RATE'), findsNothing);
     expect(find.text('Rate'), findsNothing);
+  });
+
+  testWidgets("marks the wallet's own reused addresses, on both sides", (
+    tester,
+  ) async {
+    _usePhone(tester);
+    for (final (reused, marks) in const [
+      (<String>[], 0),
+      (['bc1qinputaddress', 'bc1qchangeaddress'], 2),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _app(FakeBridge(txDetails: {'w1:$_txid': _detail(reused: reused)})),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ReusedMark), findsNWidgets(marks));
+    }
   });
 
   testWidgets('a row states its amount in the unit, never in fiat', (

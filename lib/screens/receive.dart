@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../src/format.dart';
 import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
@@ -37,6 +38,9 @@ const int _listedCap = 200;
 /// How far past the next unused address the screen peeks: the core
 /// derives no more upcoming addresses than this at once.
 const int maxReceivePeek = 200;
+
+/// Which addresses the cards list.
+enum _Listed { all, unused, reused }
 
 /// The longest run of unused addresses, one after the other on the
 /// derivation path, before the one at [position] in [entries].
@@ -72,6 +76,9 @@ class ReceiveScreen extends ConsumerStatefulWidget {
 }
 
 class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
+  /// The reused addresses alone, for this visit: a look, not a setting.
+  bool _askedReused = false;
+
   bool _copied = false;
 
   /// Peek distance past the next unused address, in addresses offered:
@@ -239,6 +246,11 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
         list != null && list.length > _offset + 1 && _offset < maxReceivePeek;
     final audit = ref.watch(addressListProvider(widget.walletId));
     final unusedOnly = ref.watch(receiveUnusedOnlyProvider);
+    // Nothing left to show, after a sync, and the list is back for good.
+    final reuse = audit.value?.reuse;
+    final reused = reuse is ReusedAddresses && reuse.count > 0 ? reuse : null;
+    if (reuse != null && reused == null) _askedReused = false;
+    final showReused = _askedReused && reused != null;
 
     return Scaffold(
       appBar: GerfautAppBar.text('Receive'),
@@ -273,10 +285,16 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                     // only to go.
                     if (meta != null && !single) ...[
                       _UnusedOnlySwitch(
-                        value: unusedOnly,
-                        onChanged: (on) => ref
-                            .read(receiveUnusedOnlyProvider.notifier)
-                            .persist(on),
+                        // Off while the reused ones are shown: the two
+                        // never list together, and turning it on leaves
+                        // them.
+                        value: unusedOnly && !showReused,
+                        onChanged: (on) {
+                          setState(() => _askedReused = false);
+                          ref
+                              .read(receiveUnusedOnlyProvider.notifier)
+                              .persist(on);
+                        },
                       ),
                       const SizedBox(height: GerfautSpacing.sm),
                     ],
@@ -305,7 +323,12 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                       audit,
                       single,
                       meta?.network,
-                      unusedOnly: unusedOnly && !single,
+                      reused: reused,
+                      listed: showReused
+                          ? _Listed.reused
+                          : unusedOnly && !single
+                          ? _Listed.unused
+                          : _Listed.all,
                     ),
                   ],
                 ),
@@ -320,7 +343,8 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     AsyncValue<AddressList> audit,
     bool single,
     Network? network, {
-    required bool unusedOnly,
+    required ReusedAddresses? reused,
+    required _Listed listed,
   }) {
     final list = audit.value;
     if (list == null && audit.hasError) {
@@ -343,38 +367,63 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
         ),
       ];
     }
+    final reuse = list.reuse;
+    final only = listed == _Listed.reused ? reused : null;
     return [
+      if (reused != null) ...[
+        _ReusedNote(
+          count: reused.count,
+          shown: only != null,
+          onShow: (shown) => setState(() => _askedReused = shown),
+        ),
+        const SizedBox(height: GerfautSpacing.gutter),
+      ],
       if (single)
         _AddressCard(
           title: 'Watched address',
           rows: list.external,
           network: network,
+          listed: listed,
         )
       else ...[
+        // Keyed: the note above comes and goes with a sync, and each
+        // card stays as folded as it was.
         _AddressCard(
+          key: const ValueKey('external'),
           title: 'External',
           hint: 'Receive addresses, in derivation order.',
-          rows: list.external,
+          rows: only?.external ?? list.external,
           network: network,
-          unusedOnly: unusedOnly,
+          listed: listed,
           capped: list.truncated && list.external.length >= _listedCap,
         ),
         const SizedBox(height: GerfautSpacing.gutter),
         _AddressCard(
+          key: const ValueKey('change'),
           title: 'Change',
           hint: 'Internal addresses used by outgoing transactions.',
-          rows: list.internal,
+          rows: only?.internal ?? list.internal,
           network: network,
           emptyText: 'No change addresses revealed yet.',
-          unusedOnly: unusedOnly,
+          listed: listed,
           capped: list.truncated && list.internal.length >= _listedCap,
         ),
       ],
-      if (list.truncated) ...[
+      if (only?.truncated ?? list.truncated) ...[
         const SizedBox(height: GerfautSpacing.sm),
         Text(
-          'Long keychains are capped: only the first $_listedCap addresses '
-          'of each are listed.',
+          only != null
+              ? 'Only the first $_listedCap reused addresses of each '
+                    'keychain are listed.'
+              : 'Long keychains are capped: only the first $_listedCap '
+                    'addresses of each are listed.',
+          style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+        ),
+      ],
+      if (reuse is OneAddressPaid && reuse.payments > 1) ...[
+        const SizedBox(height: GerfautSpacing.sm),
+        Text(
+          _oneAddressWords(reuse),
           style: tokens.bodySmall.copyWith(color: tokens.textMuted),
         ),
       ],
@@ -775,16 +824,69 @@ class _UnusedOnlySwitch extends StatelessWidget {
   }
 }
 
+/// The one line a wallet with a single address gets: it is used for
+/// every payment by nature, so nothing is marked. The count stops at the
+/// history loaded, and says so.
+String _oneAddressWords(OneAddressPaid reuse) {
+  final paid = groupThousands('${reuse.payments}');
+  return reuse.partial
+      ? 'Of the transactions loaded so far, $paid paid this address, and '
+            'anyone who knows it can link them together.'
+      : '$paid transactions paid this address, and anyone who knows it can '
+            'link them together.';
+}
+
+/// The addresses more than one transaction paid: how many there are,
+/// what it changes, what to do, and the way to list them alone. Grey: it
+/// already happened, and no coin is at risk.
+class _ReusedNote extends StatelessWidget {
+  const _ReusedNote({
+    required this.count,
+    required this.shown,
+    required this.onShow,
+  });
+
+  final int count;
+  final bool shown;
+  final ValueChanged<bool> onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    return GerfautNotice(
+      tone: NoticeTone.neutral,
+      message: count == 1
+          ? '1 address was used for more than one payment.'
+          : '${groupThousands('$count')} addresses were used for more than '
+                'one payment.',
+      hint:
+          'Anyone who knows such an address can link its payments together. '
+          'Your bitcoin is not at risk, and anyone can pay an old address '
+          'without asking you. Give a new address each time to keep the next '
+          'payments apart.',
+      actionsBelow: true,
+      action: SecondaryButton(
+        label: shown
+            ? 'Back to the list'
+            : count == 1
+            ? 'Show it'
+            : 'Show them',
+        onPressed: () => onShow(!shown),
+      ),
+    );
+  }
+}
+
 /// One keychain: a card with its label, a hint, the first rows and a
 /// way to unfold the rest. Each card unfolds on its own.
 class _AddressCard extends StatefulWidget {
   const _AddressCard({
+    super.key,
     required this.title,
     required this.rows,
     required this.network,
     this.hint,
     this.emptyText,
-    this.unusedOnly = false,
+    required this.listed,
     this.capped = false,
   });
 
@@ -794,9 +896,10 @@ class _AddressCard extends StatefulWidget {
 
   final String title;
 
-  /// Lists only the rows never seen on chain. The count beside the
-  /// title still tells all of them, so what is left out shows.
-  final bool unusedOnly;
+  /// `unused` lists only the rows never seen on chain; the count beside
+  /// the title still tells all of them, so what is left out shows.
+  /// `reused` says [rows] are the reused ones already.
+  final _Listed listed;
 
   /// What the keychain is, when its name alone does not say.
   final String? hint;
@@ -817,7 +920,7 @@ class _AddressCardState extends State<_AddressCard> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final rows = widget.rows;
-    final listed = widget.unusedOnly
+    final listed = widget.listed == _Listed.unused
         ? rows.where((row) => !row.used).toList()
         : rows;
     // Measured on every row: the column holds still when the filter
@@ -825,7 +928,9 @@ class _AddressCardState extends State<_AddressCard> {
     final indexSlot = _indexSlot(context, tokens, _indexDigits(rows));
     final shown = _expanded ? listed : listed.take(_collapsedRows).toList();
     final empty = rows.isEmpty
-        ? widget.emptyText
+        ? widget.listed == _Listed.reused
+              ? 'No address in this list was reused.'
+              : widget.emptyText
         : listed.isNotEmpty
         ? null
         : widget.capped
@@ -974,7 +1079,16 @@ class _AddressRowTile extends StatelessWidget {
               style: tokens.figureOf(color: tokens.textMuted),
             ),
           ),
-          Expanded(child: AddressChip(value: row.address, head: 8, tail: 6)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AddressChip(value: row.address, head: 8, tail: 6),
+                if (row.reused) const ReusedMark(),
+              ],
+            ),
+          ),
           const SizedBox(width: GerfautSpacing.sm),
           AddressStatePill(used: row.used),
           const SizedBox(width: GerfautSpacing.sm),

@@ -235,6 +235,35 @@ class AddressStatePill extends StatelessWidget {
   }
 }
 
+/// Under an address more than one transaction paid, the same wherever
+/// the address shows: the audit list, the coins, a transaction's inputs
+/// and outputs. Neutral, and only a word: a fact about the past that
+/// puts nothing at risk. What it means is said once, on Receive. The
+/// core decides which addresses carry it.
+class ReusedMark extends StatelessWidget {
+  const ReusedMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: GerfautSpacing.sm,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: tokens.surfaceSunken,
+        borderRadius: BorderRadius.circular(GerfautRadius.full),
+        border: Border.all(color: tokens.border),
+      ),
+      child: Text(
+        'Reused',
+        style: tokens.label.copyWith(fontSize: 11, color: tokens.textMuted),
+      ),
+    );
+  }
+}
+
 /// How much of a wallet Live follows, said while Live cannot follow
 /// every wallet whole. Neutral when all of it is followed; amber when a
 /// payment may wait for the next sync, which is the one thing the badge
