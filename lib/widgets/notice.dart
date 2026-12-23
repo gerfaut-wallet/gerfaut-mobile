@@ -19,10 +19,12 @@ import 'buttons.dart';
 ///   script type, an OP_RETURN in a transaction, a gap limit raised that
 ///   only applies to the next sync. Nothing is at risk; something is
 ///   simply good to know before going on.
+/// - [neutral] — grey. A note that asks for nothing: one the person
+///   silenced, still there for the way back, or a fact about the past.
 ///
 /// A precision that changes no decision needs no panel at all: it is a
 /// hint under the field, in the muted colour.
-enum NoticeTone { alert, info }
+enum NoticeTone { alert, info, neutral }
 
 /// A note about something else, in its own panel.
 ///
@@ -33,8 +35,8 @@ enum NoticeTone { alert, info }
 /// under "First address" in the same grey. Apart, one is scanned and the
 /// other stops the eye.
 ///
-/// Same anatomy in both tones: tinted surface, 1px border in the text
-/// colour at 25%, radius 8, a 16px icon on the first line of text, the
+/// Same anatomy in every tone: tinted surface, 1px border in the text
+/// colour at 25% (the plain hairline in grey), radius 8, a 16px icon on the first line of text, the
 /// message in `bodySmall` in the tone's colour. The tone is never the
 /// only carrier: the text always says what is at stake on its own.
 ///
@@ -112,7 +114,14 @@ class GerfautNotice extends StatelessWidget {
         icon ?? LucideIcons.info,
         'Note',
       ),
+      NoticeTone.neutral => (
+        tokens.textMuted,
+        tokens.surfaceSunken,
+        icon ?? LucideIcons.info,
+        'Note',
+      ),
     };
+    final neutral = tone == NoticeTone.neutral;
     final style = tokens.bodySmall.copyWith(color: ink);
     // A second line, whichever kind it is: our own quieter words, or
     // another system's, verbatim in mono so it can be compared and
@@ -145,6 +154,8 @@ class GerfautNotice extends StatelessWidget {
                     Text(
                       message,
                       style: style.copyWith(
+                        // Grey over grey tells nothing apart.
+                        color: neutral ? tokens.text : ink,
                         fontWeight: FontWeight.w500,
                         fontVariations: const [FontVariation('wght', 500)],
                       ),
@@ -190,10 +201,13 @@ class GerfautNotice extends StatelessWidget {
       decoration: BoxDecoration(
         // Dark theme: coloured text on the card surface, no tint. A
         // tinted flat on the dark background reads as a second card,
-        // and the colour of the words is enough there.
+        // and the colour of the words is enough there. The buttons
+        // keep Givre in dark: on a Givre panel they would vanish.
         color: dark ? tokens.surface : tint,
         borderRadius: BorderRadius.circular(GerfautRadius.md),
-        border: Border.all(color: ink.withValues(alpha: 0.25)),
+        border: Border.all(
+          color: neutral ? tokens.border : ink.withValues(alpha: 0.25),
+        ),
       ),
       child: body,
     );
