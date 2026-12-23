@@ -675,19 +675,26 @@ void main() {
       final handed = Directory('${cache.path}${sep}share_plus')..createSync();
       final copy = File('${handed.path}${sep}gerfaut-backup-2026-10-16.gerfaut')
         ..writeAsBytesSync([1, 2, 3]);
-      // The hour, shortened: the timer is real, and so is the file.
+      // The hour, shortened: the timer is real, and so is the file. The
+      // clock is held, so a slow machine does not age the copy before
+      // the first sweep reads it.
+      const lifetime = Duration(milliseconds: 400);
+      var now = copy.lastModifiedSync();
       final sweeper = SharedCopySweeper(
         cache: cache,
-        lifetime: const Duration(milliseconds: 400),
+        lifetime: lifetime,
+        now: () => now,
       );
       addTearDown(sweeper.cancel);
 
       expect(await sweeper.sweep(), 0);
       expect(copy.existsSync(), isTrue);
+      now = now.add(lifetime);
 
       // No share and no start after this one: the sweeper wakes alone.
+      // The folder goes last, once the copy in it has.
       final end = DateTime.now().add(const Duration(seconds: 10));
-      while (copy.existsSync() && DateTime.now().isBefore(end)) {
+      while (handed.existsSync() && DateTime.now().isBefore(end)) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
       expect(copy.existsSync(), isFalse);
@@ -761,10 +768,14 @@ void main() {
           Duration.zero,
           Duration.zero,
         ]);
-        // The hour, shortened: long enough for both sweeps to finish.
+        // The hour, shortened, on a clock held until both sweeps ended:
+        // however long they take, the young copies are still young.
+        const lifetime = Duration(seconds: 2);
+        var now = young.first.lastModifiedSync();
         final sweeper = SharedCopySweeper(
           cache: cache,
-          lifetime: const Duration(seconds: 2),
+          lifetime: lifetime,
+          now: () => now,
         );
         addTearDown(sweeper.cancel);
 
@@ -772,6 +783,11 @@ void main() {
         for (final copy in young) {
           expect(copy.existsSync(), isTrue);
         }
+        // Past the last of them, their dates a moment apart.
+        now = young
+            .map((copy) => copy.lastModifiedSync())
+            .reduce((a, b) => a.isAfter(b) ? a : b)
+            .add(lifetime);
 
         final end = DateTime.now().add(const Duration(seconds: 15));
         while (young.any((copy) => copy.existsSync()) &&
@@ -1396,10 +1412,90 @@ void main() {
         isTrue,
       );
 
-      // And the action leads nowhere: there is nothing left to ask for.
-      await tester.tap(find.byType(PrimaryButton), warnIfMissed: false);
+      // And the page says so, rather than offer a button that does
+      // nothing.
+      expect(find.textContaining('Nothing to restore.'), findsOneWidget);
+      expect(find.byType(PrimaryButton), findsNothing);
+    });
+
+    testWidgets('wallets all watched already still get their addresses', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => const BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: false,
+        wallets: [
+          BackupWalletPreview(
+            index: 0,
+            name: 'Travel',
+            network: Network.signet,
+            kind: SingleAddressKind(address: 'tb1qother'),
+            alreadyWatched: true,
+            lastReceiveIndex: 9,
+          ),
+        ],
+      );
+      bridge.onImportBackup = (_, _, _) => const ImportReport(
+        added: [],
+        skipped: 1,
+        settingsApplied: false,
+        caughtUp: [
+          CaughtUpWallet(walletId: 'w', name: 'Travel', lastReceiveIndex: 9),
+        ],
+      );
+      await openBackup(tester, bridge);
+
+      expect(
+        find.text(
+          'No wallet to add. This only updates the receive addresses of '
+          'wallets you already watch, as listed below.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Restoring moves its receive addresses up to index 9.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Update receive addresses'));
       await tester.pumpAndSettle();
-      expect(bridge.importCalls, isEmpty);
+
+      expect(bridge.importCalls.single.indexes, isEmpty);
+      expect(find.text('Travel moved up to index 9'), findsOneWidget);
+    });
+
+    testWidgets('with nothing to restore, the node settings still apply', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => const BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: true,
+        wallets: [
+          BackupWalletPreview(
+            index: 0,
+            name: 'Travel',
+            network: Network.signet,
+            kind: SingleAddressKind(address: 'tb1qother'),
+            alreadyWatched: true,
+          ),
+        ],
+      );
+      bridge.onImportBackup = (_, _, _) =>
+          const ImportReport(added: [], skipped: 1, settingsApplied: true);
+      await openBackup(tester, bridge);
+      expect(find.byType(PrimaryButton), findsNothing);
+
+      await tester.tap(find.byType(GerfautSwitch));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PrimaryButton));
+      await tester.pumpAndSettle();
+
+      expect(bridge.importCalls.single.indexes, isEmpty);
+      expect(bridge.importCalls.single.applySettings, isTrue);
+      expect(find.text('Settings applied'), findsOneWidget);
     });
 
     testWidgets('unchecking a wallet leaves it out of the restore', (
@@ -1579,10 +1675,11 @@ void main() {
       );
       expect(find.text(moves), findsOneWidget);
 
-      // With nothing chosen no restore can run, and nothing moves.
+      // With nothing chosen the watched wallet can still be brought up.
       await tester.tap(find.text('Cold storage'));
       await tester.pumpAndSettle();
-      expect(find.text(moves), findsNothing);
+      expect(find.text(moves), findsOneWidget);
+      expect(find.text('Update receive addresses'), findsOneWidget);
       await tester.tap(find.text('Cold storage'));
       await tester.pumpAndSettle();
 
