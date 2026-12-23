@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.dart';
 import 'buttons.dart';
+import 'word_glyph.dart';
 
 /// How loud the note is allowed to be. One question decides it, and it
 /// is never re-argued case by case:
@@ -137,7 +138,7 @@ class GerfautNotice extends StatelessWidget {
       children: [
         FirstLine(
           style: style,
-          child: Icon(glyph, size: 16, color: ink, semanticLabel: role),
+          child: WordGlyph(glyph, size: 16, color: ink, semanticLabel: role),
         ),
         const SizedBox(width: GerfautSpacing.sm),
         Expanded(

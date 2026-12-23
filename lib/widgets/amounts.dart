@@ -8,6 +8,7 @@ import '../src/state.dart';
 import '../theme/tokens.dart';
 import 'facts.dart';
 import 'price_credit.dart';
+import 'word_glyph.dart';
 
 /// Fiat value of an amount held on [network], when the display is
 /// enabled and a quote is available. Degrades to null, never to an
@@ -26,10 +27,13 @@ import 'price_credit.dart';
 /// as money that does not exist. Every amount becomes fiat here, and
 /// every widget that shows one names its network, so no screen can
 /// leave the rule out.
-String? fiatValueOf(WidgetRef ref, int sats, {required Network network}) {
-  if (!ref.watch(fiatEnabledProvider) || ref.watch(maskedProvider)) {
-    return null;
-  }
+String? fiatValueOf(WidgetRef ref, int sats, {required Network network}) =>
+    ref.watch(maskedProvider) ? null : _fiatOf(ref, sats, network);
+
+/// The value [fiatValueOf] would show were nothing hidden. For the room it
+/// takes, never to be written while amounts are hidden.
+String? _fiatOf(WidgetRef ref, int sats, Network network) {
+  if (!ref.watch(fiatEnabledProvider)) return null;
   final price = ref.watch(priceProvider);
   final quote = price.value?.quote;
   if (quote == null || price.hasError) return null;
@@ -164,6 +168,7 @@ class BalanceAmount extends ConsumerWidget {
     required this.network,
     this.unknown = false,
     this.unknownSaid = false,
+    this.unknownWords = syncingWords,
   });
 
   final int sats;
@@ -181,6 +186,9 @@ class BalanceAmount extends ConsumerWidget {
   /// reader hears that instead; otherwise the dash says it itself.
   final bool unknownSaid;
 
+  /// What the dash says to a screen reader, unless [unknownSaid].
+  final String unknownWords;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
@@ -194,24 +202,12 @@ class BalanceAmount extends ConsumerWidget {
       );
       final said = unknownSaid
           ? ExcludeSemantics(child: dash)
-          : Semantics(label: syncingWords, excludeSemantics: true, child: dash);
+          : Semantics(label: unknownWords, excludeSemantics: true, child: dash);
       // Whether the figure, once known, will have a value under it.
       if (fiatValueOf(ref, 0, network: network) == null) return said;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          said,
-          Padding(
-            padding: const EdgeInsets.only(top: GerfautSpacing.xs),
-            child: ExcludeSemantics(
-              child: Text(
-                ' ',
-                style: tokens.figureOf(color: tokens.textMuted),
-                maxLines: 1,
-              ),
-            ),
-          ),
-        ],
+        children: [said, _fiatRoom(tokens)],
       );
     }
     final primary = unit == AmountUnit.btc ? formatBtc(sats) : formatSats(sats);
@@ -246,7 +242,92 @@ class BalanceAmount extends ConsumerWidget {
           top: GerfautSpacing.xs,
           opens: true,
         ),
+        // Hidden, the value leaves its room: hiding the amounts must not
+        // move the page under the finger that hid them.
+        if (masked && _fiatOf(ref, 0, network) != null) _fiatRoom(tokens),
       ],
+    );
+  }
+
+  /// The place of the value's line, with nothing in it.
+  static Widget _fiatRoom(GerfautTokens tokens) => Padding(
+    padding: const EdgeInsets.only(top: GerfautSpacing.xs),
+    child: ExcludeSemantics(
+      child: Text(
+        ' ',
+        style: tokens.figureOf(color: tokens.textMuted),
+        maxLines: 1,
+      ),
+    ),
+  );
+}
+
+/// A wallet's balance in its row of the list, under its name: one step
+/// above a figure of a table, since it is what the row is read for, and
+/// well under [BalanceAmount], which one screen shows once. Its value
+/// stands at the end of the same line, and on a line of its own when a
+/// narrow phone or a large text size leaves no room beside.
+class RowBalance extends ConsumerWidget {
+  const RowBalance({
+    super.key,
+    required this.sats,
+    required this.network,
+    this.unknown = false,
+  });
+
+  final int sats;
+
+  /// Where the coins are: off mainnet their fiat value is zero.
+  final Network network;
+
+  /// As [BalanceAmount.unknown]: a dash, on the line of the figure.
+  final bool unknown;
+
+  static const double _size = 14;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final masked = ref.watch(maskedProvider);
+    final unit = ref.watch(unitProvider);
+    final style = tokens.figureOf(size: _size, weight: FontWeight.w500);
+    if (unknown && !masked) {
+      return Semantics(
+        label: syncingWords,
+        excludeSemantics: true,
+        child: Text(
+          unknownValue,
+          style: style.copyWith(color: tokens.textMuted),
+          maxLines: 1,
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: GerfautSpacing.sm,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              masked ? maskedValue : formatAmount(sats, unit),
+              semanticsLabel: masked ? maskedSpoken : null,
+              style: style,
+              maxLines: 1,
+              softWrap: false,
+            ),
+          ),
+          FiatText(
+            sats: sats,
+            network: network,
+            style: tokens.figureOf(color: tokens.textMuted),
+            oneLine: true,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -255,7 +336,7 @@ class BalanceAmount extends ConsumerWidget {
 /// transactions not yet in a block, behind a clock. The total above it
 /// already counts this; the line says how much of it the chain has not
 /// taken yet, and which way it is going. Amber is the colour of
-/// waiting, and the sign and the glyph say it without the colour.
+/// waiting, and the word and the glyph say it without the colour.
 class PendingAmount extends ConsumerWidget {
   const PendingAmount({super.key, required this.sats});
 
@@ -267,22 +348,32 @@ class PendingAmount extends ConsumerWidget {
     final masked = ref.watch(maskedProvider);
     final unit = ref.watch(unitProvider);
     final figure = masked ? maskedValue : formatAmountSigned(sats, unit);
+    final style = tokens.figureOf(
+      weight: FontWeight.w500,
+      color: tokens.pending,
+    );
     return Semantics(
       label: '${spokenIfMasked(figure) ?? figure} pending',
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(LucideIcons.clock, size: 14, color: tokens.pending),
+          WordGlyph(LucideIcons.clock, size: 14, color: tokens.pending),
           const SizedBox(width: GerfautSpacing.xs),
-          Text(
-            figure,
-            style: tokens.figureOf(
-              weight: FontWeight.w500,
-              color: tokens.pending,
+          // Scaled down together rather than cut.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(figure, style: style, maxLines: 1, softWrap: false),
+                  const SizedBox(width: GerfautSpacing.xs),
+                  Text('pending', style: style, maxLines: 1, softWrap: false),
+                ],
+              ),
             ),
-            maxLines: 1,
-            softWrap: false,
           ),
         ],
       ),
@@ -341,6 +432,7 @@ class ListAmount extends ConsumerWidget {
     required this.sats,
     required this.network,
     this.pending = false,
+    this.atStart = false,
   });
 
   final int sats;
@@ -349,27 +441,34 @@ class ListAmount extends ConsumerWidget {
   final Network network;
   final bool pending;
 
+  /// Under the rest of its row, at a large text size, rather than at its
+  /// end.
+  final bool atStart;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final masked = ref.watch(maskedProvider);
     final unit = ref.watch(unitProvider);
     final color = sats > 0 && !pending ? tokens.confirmed : tokens.text;
+    final align = atStart ? TextAlign.left : TextAlign.right;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: atStart
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           masked ? maskedValue : formatAmountSigned(sats, unit),
           semanticsLabel: masked ? maskedSpoken : null,
           style: tokens.figureOf(weight: FontWeight.w500, color: color),
-          textAlign: TextAlign.right,
+          textAlign: align,
         ),
         FiatText(
           sats: sats,
           network: network,
           style: tokens.figureOf(size: 11, color: tokens.textMuted),
-          textAlign: TextAlign.right,
+          textAlign: align,
         ),
       ],
     );
@@ -379,20 +478,31 @@ class ListAmount extends ConsumerWidget {
 /// Unsigned amount stacked over its fiat value, for dense rows: the
 /// amount never wraps, the fiat line carries the small print.
 class StackedAmount extends ConsumerWidget {
-  const StackedAmount({super.key, required this.sats, required this.network});
+  const StackedAmount({
+    super.key,
+    required this.sats,
+    required this.network,
+    this.atStart = false,
+  });
 
   final int sats;
 
   /// Where the coins are: off mainnet their fiat value is zero.
   final Network network;
 
+  /// As [ListAmount.atStart].
+  final bool atStart;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final masked = ref.watch(maskedProvider);
     final unit = ref.watch(unitProvider);
+    final align = atStart ? TextAlign.left : TextAlign.right;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: atStart
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
@@ -401,13 +511,13 @@ class StackedAmount extends ConsumerWidget {
           style: tokens.figureOf(weight: FontWeight.w500),
           maxLines: 1,
           softWrap: false,
-          textAlign: TextAlign.right,
+          textAlign: align,
         ),
         FiatText(
           sats: sats,
           network: network,
           style: tokens.figureOf(size: 11, color: tokens.textMuted),
-          textAlign: TextAlign.right,
+          textAlign: align,
           oneLine: true,
         ),
       ],

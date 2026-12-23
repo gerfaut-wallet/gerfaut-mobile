@@ -159,7 +159,8 @@ String relativeTime(int unixSeconds, {DateTime? now}) {
   return '$days d ago';
 }
 
-const List<String> _months = [
+/// The short names of the months, January first.
+const List<String> months = [
   'Jan',
   'Feb',
   'Mar',
@@ -181,7 +182,37 @@ String formatTimestamp(int unixSeconds) {
   final day = local.day.toString().padLeft(2, '0');
   final hour = local.hour.toString().padLeft(2, '0');
   final minute = local.minute.toString().padLeft(2, '0');
-  return '${_months[local.month - 1]} $day, ${local.year}, $hour:$minute';
+  return '${months[local.month - 1]} $day, ${local.year}, $hour:$minute';
+}
+
+const List<String> _fullMonths = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// The calendar month a moment falls in, local time: an ordinal that
+/// compares, the words a list is parted by, `March 2030`, the day of the
+/// moment in it and how many days it has.
+({int ordinal, String label, int day, int days}) monthOf(int unixSeconds) {
+  final local = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000)
+      .toLocal();
+  return (
+    ordinal: local.year * 12 + local.month - 1,
+    label: '${_fullMonths[local.month - 1]} ${local.year}',
+    day: local.day,
+    // The day before the first of the next month.
+    days: DateTime(local.year, local.month + 1, 0).day,
+  );
 }
 
 /// A day alone, in the language and order of [formatTimestamp]:
@@ -191,7 +222,7 @@ String formatDate(int unixSeconds) {
   final local = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000)
       .toLocal();
   final day = local.day.toString().padLeft(2, '0');
-  return '${_months[local.month - 1]} $day, ${local.year}';
+  return '${months[local.month - 1]} $day, ${local.year}';
 }
 
 /// A day without its year, in the order of [formatDate]: `Oct 03`. For
@@ -201,7 +232,7 @@ String formatDayMonth(int unixSeconds) {
   final local = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000)
       .toLocal();
   final day = local.day.toString().padLeft(2, '0');
-  return '${_months[local.month - 1]} $day';
+  return '${months[local.month - 1]} $day';
 }
 
 /// A clock time in the reader's zone, 24-hour, no date: `12:40`. For a

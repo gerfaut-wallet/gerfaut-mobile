@@ -6,6 +6,7 @@ import '../src/models.dart';
 import '../theme/tokens.dart';
 import 'confirmation_pie.dart';
 import 'notice.dart';
+import 'word_glyph.dart';
 
 /// The glyph of a chain state: a check once it is in a block, a clock
 /// while it waits. One convention for the whole app, desktop included.
@@ -70,12 +71,12 @@ class StatusGlyph extends StatelessWidget {
         label: spoken,
         child: ConfirmationPie(
           filled: confirmations,
-          size: _size,
+          size: WordGlyph.sizeAt(context, _size),
           color: tokens.confirmed,
         ),
       );
     }
-    return Icon(
+    return WordGlyph(
       iconOfStatus(status),
       size: _size,
       color: status.confirmed ? tokens.textMuted : tokens.pending,
@@ -178,8 +179,12 @@ class StatusPill extends StatelessWidget {
           FirstLine(
             style: style,
             child: pie != null
-                ? ConfirmationPie(filled: pie, size: 12, color: color)
-                : Icon(icon, size: 12, color: color),
+                ? ConfirmationPie(
+                    filled: pie,
+                    size: WordGlyph.sizeAt(context, 12),
+                    color: color,
+                  )
+                : WordGlyph(icon, size: 12, color: color),
           ),
           const SizedBox(width: GerfautSpacing.xs),
           // Flexible, so a long state — a per-coin count and its next

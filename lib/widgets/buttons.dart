@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.dart';
+import 'fitted_text.dart';
 import 'focus_ring.dart';
 import 'tap_target.dart';
 import 'motion.dart';
@@ -72,10 +73,11 @@ class PrimaryButton extends StatelessWidget {
 
 /// The second choice, which is still a button: Givre fill, no border.
 ///
-/// On a tinted panel (a notice, see [TintedSurface]) the Givre would
-/// read as a dirty grey in the light theme, so it takes the card white
-/// with a hairline instead. The dark theme keeps its fill there, the
-/// panel being the card surface.
+/// On a tinted panel (a notice, the strip at the foot of a card, see
+/// [TintedSurface]) the Givre would read as a dirty grey in the light
+/// theme, so it takes the card white with a hairline instead. The dark
+/// theme keeps its fill there, with the hairline on a strip only, whose
+/// tone comes close to it; a notice is the card surface.
 class SecondaryButton extends StatelessWidget {
   const SecondaryButton({
     super.key,
@@ -85,7 +87,33 @@ class SecondaryButton extends StatelessWidget {
     this.expand = false,
     this.busy = false,
     this.focusNode,
-  });
+  }) : stacked = false,
+       inset = GerfautSpacing.md;
+
+  /// One of the equal cells of an [ActionGrid]: a little less room on its
+  /// sides, so that two of them share the line of a narrow phone.
+  SecondaryButton.half(RowAction action, {super.key})
+    : label = action._shown,
+      onPressed = action.onPressed,
+      icon = action.icon,
+      busy = action.busyLabel != null,
+      expand = true,
+      stacked = false,
+      inset = GerfautSpacing.gutter,
+      focusNode = null;
+
+  /// The glyph over its word: one of the equal cells of a [RowActions],
+  /// which holds the frame and the corners.
+  const SecondaryButton.stacked({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    required IconData this.icon,
+    this.busy = false,
+  }) : stacked = true,
+       expand = true,
+       inset = GerfautSpacing.xs,
+       focusNode = null;
 
   final String label;
   final VoidCallback? onPressed;
@@ -98,11 +126,17 @@ class SecondaryButton extends StatelessWidget {
   /// For a screen that hands the keyboard's focus on to it.
   final FocusNode? focusNode;
 
+  final bool stacked;
+
+  /// The room kept on each side of what it shows.
+  final double inset;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final onTint = !dark && TintedSurface.of(context);
+    final tint = TintedSurface.maybeOf(context);
+    final onTint = !dark && tint != null;
     return _FilledAction(
       label: label,
       onPressed: onPressed,
@@ -119,8 +153,10 @@ class SecondaryButton extends StatelessWidget {
               tokens.surfaceSunken,
             ),
       ink: tokens.text,
-      edge: onTint ? tokens.border : null,
+      edge: onTint || (tint?.strip ?? false) ? tokens.border : null,
       focusNode: focusNode,
+      stacked: stacked,
+      inset: inset,
     );
   }
 }
@@ -165,6 +201,9 @@ class DangerButton extends StatelessWidget {
 /// Shows or hides the part of the page under it: a chevron, then the
 /// label in Ardoise, Givre under the finger. Not an action, so no fill;
 /// a fill would make it pass for one. Read out with whether it is open.
+///
+/// It is laid at the left edge of what it folds and its chevron stands on
+/// that edge: what surrounds it under the finger goes past it.
 class DisclosureButton extends StatelessWidget {
   const DisclosureButton({
     super.key,
@@ -180,6 +219,10 @@ class DisclosureButton extends StatelessWidget {
   final bool open;
   final VoidCallback onPressed;
 
+  /// The fill's own margin, and the air the chevron leaves in its box.
+  static const double _margin = GerfautSpacing.sm;
+  static const double _air = 4;
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
@@ -187,64 +230,79 @@ class DisclosureButton extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         expanded: open,
-        child: TapTarget(
-          child: SizedBox(
-            height: GerfautTouch.control,
-            // No fill at rest; Givre, whole, under the finger. Material's
-            // own overlay would lay it at a tenth of its strength, which
-            // vanishes on a card. The keyboard gets the ring instead of
-            // a tint, inside its edge: it often sits flush with the side of
-            // a scroll view, which would clip a ring drawn outside.
-            child: FocusRing(
-              gap: 0,
-              child: TextButton(
-                style:
-                    TextButton.styleFrom(
-                      foregroundColor: tokens.textMuted,
-                      overlayColor: Colors.transparent,
-                      splashFactory: NoSplash.splashFactory,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: GerfautSpacing.md,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(GerfautRadius.md),
-                      ),
-                      textStyle: _labelStyle(tokens),
-                    ).copyWith(
-                      backgroundColor: WidgetStateProperty.resolveWith(
-                        (states) => states.contains(WidgetState.pressed)
-                            ? tokens.surfaceSunken
-                            : Colors.transparent,
-                      ),
-                    ),
-                onPressed: onPressed,
-                child: _Content(
-                  label: label,
-                  leading: Icon(
-                    open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                    size: _glyph,
-                  ),
-                ),
-              ),
-            ),
-          ),
+        child: Transform.translate(
+          offset: const Offset(-_margin - _air, 0),
+          child: _button(context, tokens),
         ),
       ),
     );
   }
+
+  Widget _button(BuildContext context, GerfautTokens tokens) => TapTarget(
+    child: SizedBox(
+      height: GerfautTouch.control,
+      // No fill at rest; Givre, whole, under the finger. Material's
+      // own overlay would lay it at a tenth of its strength, which
+      // vanishes on a card. The keyboard gets the ring instead of
+      // a tint, inside its edge: it often sits flush with the side of
+      // a scroll view, which would clip a ring drawn outside.
+      child: FocusRing(
+        gap: 0,
+        child: TextButton(
+          style:
+              TextButton.styleFrom(
+                foregroundColor: tokens.textMuted,
+                overlayColor: Colors.transparent,
+                splashFactory: NoSplash.splashFactory,
+                padding: const EdgeInsets.fromLTRB(
+                  _margin,
+                  0,
+                  GerfautSpacing.md,
+                  0,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(GerfautRadius.md),
+                ),
+                textStyle: _labelStyle(tokens),
+              ).copyWith(
+                backgroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.pressed)
+                      ? tokens.surfaceSunken
+                      : Colors.transparent,
+                ),
+              ),
+          onPressed: onPressed,
+          child: _Content(
+            label: label,
+            leading: Icon(
+              open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+              size: _glyphOf(context),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
-/// Marks a tinted panel, a notice, for the buttons inside it: a
-/// [SecondaryButton] there takes white and a hairline instead of Givre.
-/// The panel sets it once, so no caller has to remember.
+/// Marks a tinted panel, a notice or the foot of a card, for the
+/// buttons inside it: a [SecondaryButton] there takes white and a
+/// hairline instead of Givre. The panel sets it once, so no caller has to
+/// remember.
 class TintedSurface extends InheritedWidget {
-  const TintedSurface({super.key, required super.child});
+  const TintedSurface({super.key, required super.child}) : strip = false;
 
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<TintedSurface>() != null;
+  const TintedSurface.strip({super.key, required super.child}) : strip = true;
+
+  /// The recessed tone of a strip, close to the fill of the button in the
+  /// dark theme.
+  final bool strip;
+
+  static TintedSurface? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TintedSurface>();
 
   @override
-  bool updateShouldNotify(TintedSurface oldWidget) => false;
+  bool updateShouldNotify(TintedSurface oldWidget) => oldWidget.strip != strip;
 }
 
 /// The two buttons that close a confirmation: the way out and the deed,
@@ -280,8 +338,153 @@ class ConfirmActions extends StatelessWidget {
   }
 }
 
-/// The glyph before a label, and the spinner that takes its place.
-const double _glyph = 16;
+/// Equal choices, two to a line, each half the width, an odd one out at
+/// the end on the whole line. Where one of them needs more than its half,
+/// each takes a line: labels of different lengths left to flow would make
+/// a ragged block.
+class ActionGrid extends StatelessWidget {
+  const ActionGrid({super.key, required this.actions});
+
+  final List<RowAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _labelStyle(Theme.of(context).extension<GerfautTokens>()!);
+    final scaler = MediaQuery.textScalerOf(context);
+    final aside =
+        2 * GerfautSpacing.gutter + _glyphOf(context) + GerfautSpacing.sm;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final half = (constraints.maxWidth - GerfautSpacing.sm) / 2;
+        final perLine =
+            actions.every(
+              (action) => fitsLine(action._shown, half - aside, style, scaler),
+            )
+            ? 2
+            : 1;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < actions.length; i += perLine) ...[
+              if (i > 0) const SizedBox(height: GerfautSpacing.sm),
+              Row(
+                children: [
+                  Expanded(child: SecondaryButton.half(actions[i])),
+                  if (perLine == 2 && i + 1 < actions.length) ...[
+                    const SizedBox(width: GerfautSpacing.sm),
+                    Expanded(child: SecondaryButton.half(actions[i + 1])),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One action of an [ActionGrid] or a [RowActions].
+class RowAction {
+  const RowAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.busyLabel,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  /// What the button says while it works; null when it does not.
+  final String? busyLabel;
+
+  String get _shown => busyLabel ?? label;
+}
+
+/// The actions of a row in one bar, glyph over word, each in a cell of the
+/// same width, hairlines between: a list repeats them on every row, and
+/// four buttons a row would outweigh the names they go with. Where a word
+/// does not fit its cell at the text size in force, they go two to a line,
+/// glyph before word.
+class RowActions extends StatelessWidget {
+  const RowActions({super.key, required this.actions});
+
+  final List<RowAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final scaler = MediaQuery.textScalerOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cell = constraints.maxWidth / actions.length;
+        final fits = actions.every((action) {
+          final painter = TextPainter(
+            text: TextSpan(text: action.label, style: _stackedStyle(tokens)),
+            textDirection: TextDirection.ltr,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout();
+          final Size(:width, :height) = painter.size;
+          painter.dispose();
+          return width + 2 * GerfautSpacing.xs <= cell &&
+              _glyphOf(context) + GerfautSpacing.xs + height <=
+                  _stackedHeight - 2 * GerfautSpacing.xs;
+        });
+        if (!fits) {
+          return ActionGrid(actions: actions);
+        }
+        return Container(
+          height: _stackedHeight,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(GerfautRadius.md),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(GerfautRadius.md),
+            border: Border.all(color: tokens.border),
+          ),
+          child: Row(
+            children: [
+              for (final (index, action) in actions.indexed) ...[
+                if (index > 0)
+                  SizedBox(
+                    width: 1,
+                    height: double.infinity,
+                    child: ColoredBox(color: tokens.border),
+                  ),
+                Expanded(
+                  child: SecondaryButton.stacked(
+                    label: action._shown,
+                    icon: action.icon,
+                    busy: action.busyLabel != null,
+                    onPressed: action.onPressed,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The glyph before a label, and the spinner that takes its place: it
+/// grows with the words, up to what the height of a button holds.
+double _glyphOf(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16).clamp(16, 24);
+
+/// The height of a button that stacks its glyph over its word.
+const double _stackedHeight = 56;
+
+TextStyle _stackedStyle(GerfautTokens tokens) => tokens.label.copyWith(
+  fontWeight: FontWeight.w500,
+  fontVariations: const [FontVariation('wght', 500)],
+);
 
 TextStyle _labelStyle(GerfautTokens tokens) => tokens.bodySmall.copyWith(
   fontWeight: FontWeight.w500,
@@ -302,6 +505,8 @@ class _FilledAction extends StatefulWidget {
     required this.ink,
     this.edge,
     this.focusNode,
+    this.stacked = false,
+    this.inset = GerfautSpacing.md,
   });
 
   final String label;
@@ -309,6 +514,7 @@ class _FilledAction extends StatefulWidget {
   final IconData? icon;
   final bool expand;
   final bool busy;
+  final double inset;
   final Color fill;
   final Color pressedFill;
   final Color ink;
@@ -316,6 +522,11 @@ class _FilledAction extends StatefulWidget {
   /// A hairline around the fill, for the secondary on a tint.
   final Color? edge;
   final FocusNode? focusNode;
+
+  /// The glyph over the word instead of before it, in a cell of a bar:
+  /// square, no edge of its own, and the ring inside it, since its
+  /// neighbours touch it.
+  final bool stacked;
 
   @override
   State<_FilledAction> createState() => _FilledActionState();
@@ -333,7 +544,8 @@ class _FilledActionState extends State<_FilledAction> {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final busy = widget.busy;
     final off = widget.onPressed == null && !busy;
-    final radius = BorderRadius.circular(GerfautRadius.md);
+    final corner = widget.stacked ? 0.0 : GerfautRadius.md;
+    final radius = BorderRadius.circular(corner);
 
     // Busy keeps its colour. Off gives up its fill for a hairline and
     // muted ink: fading the whole button would drop the label below a
@@ -341,7 +553,11 @@ class _FilledActionState extends State<_FilledAction> {
     // secondary. Hollow, it differs from every live button by its form.
     final fill = off ? Colors.transparent : widget.fill;
     final ink = off ? tokens.textMuted : widget.ink;
-    final edge = off ? tokens.border : widget.edge;
+    final edge = widget.stacked
+        ? null
+        : off
+        ? tokens.border
+        : widget.edge;
 
     final style =
         FilledButton.styleFrom(
@@ -352,12 +568,14 @@ class _FilledActionState extends State<_FilledAction> {
           // Under the finger the fill itself darkens; no ripple on top.
           overlayColor: Colors.transparent,
           splashFactory: NoSplash.splashFactory,
-          padding: const EdgeInsets.symmetric(horizontal: GerfautSpacing.md),
+          padding: EdgeInsets.symmetric(horizontal: widget.inset),
           shape: RoundedRectangleBorder(
             borderRadius: radius,
             side: edge == null ? BorderSide.none : BorderSide(color: edge),
           ),
-          textStyle: _labelStyle(tokens),
+          textStyle: widget.stacked
+              ? _stackedStyle(tokens)
+              : _labelStyle(tokens),
         ).copyWith(
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.pressed) && !off
@@ -381,7 +599,11 @@ class _FilledActionState extends State<_FilledAction> {
         FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     final button = CustomPaint(
       foregroundPainter: ring
-          ? FocusRingPainter(color: tokens.primary, radius: GerfautRadius.md)
+          ? FocusRingPainter(
+              color: tokens.primary,
+              radius: corner,
+              gap: widget.stacked ? 0 : FocusRingPainter.defaultGap,
+            )
           : null,
       child: Listener(
         onPointerDown: live ? (_) => press(true) : null,
@@ -390,7 +612,7 @@ class _FilledActionState extends State<_FilledAction> {
         child: AnimatedScale(
           // The press moves nothing around the button, so it stays
           // with animations reduced.
-          scale: _pressed && live ? GerfautMotion.press : 1,
+          scale: _pressed && live && !widget.stacked ? GerfautMotion.press : 1,
           duration: GerfautMotion.fast,
           curve: GerfautMotion.ease,
           child: FilledButton(
@@ -404,6 +626,7 @@ class _FilledActionState extends State<_FilledAction> {
               label: widget.label,
               icon: widget.icon,
               busy: busy,
+              stacked: widget.stacked,
             ),
           ),
         ),
@@ -412,7 +635,7 @@ class _FilledActionState extends State<_FilledAction> {
 
     return TapTarget(
       child: SizedBox(
-        height: GerfautTouch.control,
+        height: widget.stacked ? _stackedHeight : GerfautTouch.control,
         width: widget.expand ? double.infinity : null,
         child: button,
       ),
@@ -435,11 +658,13 @@ class _FilledContent extends StatefulWidget {
     required this.label,
     required this.icon,
     required this.busy,
+    required this.stacked,
   });
 
   final String label;
   final IconData? icon;
   final bool busy;
+  final bool stacked;
 
   @override
   State<_FilledContent> createState() => _FilledContentState();
@@ -475,6 +700,20 @@ class _FilledContentState extends State<_FilledContent> {
   @override
   Widget build(BuildContext context) {
     final icon = widget.icon;
+    final glyphSize = _glyphOf(context);
+    if (widget.stacked) {
+      // Its cell has one width whatever it says, so nothing is held.
+      return FadeInPlace(
+        state: _change,
+        alignment: Alignment.center,
+        child: _StackedContent(
+          label: widget.label,
+          glyph: widget.busy
+              ? TurningIcon(turning: true, size: glyphSize)
+              : Icon(icon, size: glyphSize),
+        ),
+      );
+    }
     return Stack(
       alignment: Alignment.center,
       fit: StackFit.passthrough,
@@ -487,8 +726,8 @@ class _FilledContentState extends State<_FilledContent> {
             leading: widget.busy
                 // Still with animations reduced: the label carries the
                 // state.
-                ? const TurningIcon(turning: true, size: _glyph)
-                : (icon == null ? null : Icon(icon, size: _glyph)),
+                ? TurningIcon(turning: true, size: glyphSize)
+                : (icon == null ? null : Icon(icon, size: glyphSize)),
           ),
         ),
         for (final (label, glyph) in _held)
@@ -498,10 +737,35 @@ class _FilledContentState extends State<_FilledContent> {
             child: glyph
                 ? _Content(
                     label: label,
-                    leading: const SizedBox.square(dimension: _glyph),
+                    leading: SizedBox.square(dimension: glyphSize),
                   )
                 : Text(label, maxLines: 1, softWrap: false),
           ),
+      ],
+    );
+  }
+}
+
+/// The glyph over the word. A word longer than its cell while the button
+/// works ("Rescanning…") shrinks a little rather than losing its end.
+class _StackedContent extends StatelessWidget {
+  const _StackedContent({required this.label, required this.glyph});
+
+  final String label;
+  final Widget glyph;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        glyph,
+        const SizedBox(height: GerfautSpacing.xs),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, maxLines: 1, softWrap: false),
+        ),
       ],
     );
   }
