@@ -170,7 +170,10 @@ class GerfautSwitch extends StatelessWidget {
               minWidth: _target,
               minHeight: _target,
             ),
-            child: Center(
+            // At the end of its target, so the track itself stands on the
+            // edge the rows above and under it keep.
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
               widthFactor: 1,
               heightFactor: 1,
               // The ring hugs the track, not the wider target around it.

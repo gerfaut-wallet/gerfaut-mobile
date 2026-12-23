@@ -450,9 +450,9 @@ void main() {
 
     expect(find.text('Descriptor wallet'), findsOneWidget);
     expect(find.text('Single address'), findsOneWidget);
-    // The section header and the first row wear the generic wallet;
-    // the second row wears the glyph its owner picked.
-    expect(find.byIcon(LucideIcons.wallet), findsNWidgets(2));
+    // The first row wears the generic wallet, the second the glyph its
+    // owner picked. The card has no title of its own: the bar says it.
+    expect(find.byIcon(LucideIcons.wallet), findsOneWidget);
     expect(find.byIcon(LucideIcons.mapPin), findsOneWidget);
   });
 

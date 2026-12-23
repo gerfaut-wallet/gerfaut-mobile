@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
+import 'strip.dart';
 
 /// One card of the settings screen: an icon, a title in the display
-/// face, and the controls below. Every section, whatever it holds,
-/// shares this frame so the screen reads as one list.
+/// face, the controls below, and on the band at its foot the action that
+/// goes with them. Every section, whatever it holds, shares this frame
+/// so the screen reads as one list.
 class SectionCard extends StatelessWidget {
   const SectionCard({
     super.key,
-    required this.icon,
-    required this.title,
+    required IconData this.icon,
+    required String this.title,
     required this.children,
+    this.foot,
   }) : glyph = null;
 
   /// The same card with a glyph of our own — an [OnionIcon] — for the
@@ -20,9 +23,17 @@ class SectionCard extends StatelessWidget {
   const SectionCard.glyph({
     super.key,
     required Widget this.glyph,
-    required this.title,
+    required String this.title,
     required this.children,
+    this.foot,
   }) : icon = null;
+
+  /// The card a page is named after: the bar above it already says the
+  /// title, and the card would say it a second time.
+  const SectionCard.untitled({super.key, required this.children, this.foot})
+    : icon = null,
+      glyph = null,
+      title = null;
 
   /// The Lucide glyph of the section; null when [glyph] draws it.
   final IconData? icon;
@@ -30,8 +41,13 @@ class SectionCard extends StatelessWidget {
   /// Drawn in place of the Lucide icon; null on every other section.
   final Widget? glyph;
 
-  final String title;
+  /// Null on the card its page is named after.
+  final String? title;
   final List<Widget> children;
+
+  /// What closes the card: the action of its controls, and what came of
+  /// it.
+  final Widget? foot;
 
   /// The frame every section card wears: card surface, hairline, the
   /// large radius.
@@ -57,13 +73,22 @@ class SectionCard extends StatelessWidget {
       child: Semantics(
         container: true,
         child: Container(
-          padding: const EdgeInsets.all(GerfautSpacing.md),
           decoration: frame(tokens),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _SectionTitle(glyph: glyph ?? Icon(icon), title: title),
-              ...children,
+              Padding(
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (title != null)
+                      _SectionTitle(glyph: glyph ?? Icon(icon), title: title!),
+                    ...children,
+                  ],
+                ),
+              ),
+              if (foot != null) Strip(place: StripPlace.foot, child: foot!),
             ],
           ),
         ),
@@ -77,17 +102,10 @@ class SectionCard extends StatelessWidget {
 /// row out of sight, and only a sliver of the page's own scroll view
 /// can; boxed in a card, it could not. The frame is painted along the
 /// slivers' whole extent, so the card reads as one card however far it
-/// runs, and the [slivers] sit under the title in the same padding.
+/// runs. No title: the only page that holds one is named after it.
 class SliverSectionCard extends StatelessWidget {
-  const SliverSectionCard({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.slivers,
-  });
+  const SliverSectionCard({super.key, required this.slivers});
 
-  final IconData icon;
-  final String title;
   final List<Widget> slivers;
 
   @override
@@ -99,14 +117,7 @@ class SliverSectionCard extends StatelessWidget {
         decoration: SectionCard.frame(tokens),
         sliver: SliverPadding(
           padding: const EdgeInsets.all(GerfautSpacing.md),
-          sliver: SliverMainAxisGroup(
-            slivers: [
-              SliverToBoxAdapter(
-                child: _SectionTitle(glyph: Icon(icon), title: title),
-              ),
-              ...slivers,
-            ],
-          ),
+          sliver: SliverMainAxisGroup(slivers: slivers),
         ),
       ),
     );

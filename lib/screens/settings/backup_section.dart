@@ -16,9 +16,33 @@ class BackupSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    return SectionCard(
-      icon: LucideIcons.archive,
-      title: 'Backup & sync',
+    return SectionCard.untitled(
+      // Exporting is the habit, restoring happens once on a new
+      // phone: one filled action, its counterpart beside it.
+      foot: Wrap(
+        spacing: GerfautSpacing.sm,
+        runSpacing: GerfautSpacing.sm,
+        children: [
+          PrimaryButton(
+            label: 'Export…',
+            icon: LucideIcons.upload,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const BackupExportScreen(),
+              ),
+            ),
+          ),
+          SecondaryButton(
+            label: 'Restore…',
+            icon: LucideIcons.download,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const BackupRestoreScreen(),
+              ),
+            ),
+          ),
+        ],
+      ),
       children: [
         Text(
           'Every wallet you watch, encrypted with a password you choose. '
@@ -26,33 +50,6 @@ class BackupSection extends StatelessWidget {
           'your wallets between the desktop and the phone. A backup holds '
           'descriptors and addresses, never a private key or seed.',
           style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-        ),
-        const SizedBox(height: GerfautSpacing.md),
-        // Exporting is the habit, restoring happens once on a new
-        // phone: one filled action, its counterpart beside it.
-        Wrap(
-          spacing: GerfautSpacing.sm,
-          runSpacing: GerfautSpacing.sm,
-          children: [
-            PrimaryButton(
-              label: 'Export…',
-              icon: LucideIcons.upload,
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const BackupExportScreen(),
-                ),
-              ),
-            ),
-            SecondaryButton(
-              label: 'Restore…',
-              icon: LucideIcons.download,
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const BackupRestoreScreen(),
-                ),
-              ),
-            ),
-          ],
         ),
       ],
     );

@@ -368,7 +368,8 @@ class _PathsChoice extends StatelessWidget {
   }
 }
 
-/// The boxes of the reminders, as many to a line as fit.
+/// The boxes of the reminders, on one line while they fit it, two to a
+/// line past three.
 class _Reminders extends StatelessWidget {
   const _Reminders({
     required this.days,
@@ -398,17 +399,26 @@ class _Reminders extends StatelessWidget {
             // the first of each line lines up with the names above.
             child: Transform.translate(
               offset: const Offset(-GerfautSpacing.gutter, 0),
-              child: Wrap(
-                children: [
-                  for (final item in days)
-                    _ReminderBox(
-                      days: item,
-                      ticked: set.contains(item),
-                      onChanged: onChanged == null
-                          ? null
-                          : (on) => onChanged!(item, on),
-                    ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, room) => Wrap(
+                  children: [
+                    for (final item in days)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: days.length > 3
+                              ? (room.maxWidth / 2).floorToDouble()
+                              : 0,
+                        ),
+                        child: _ReminderBox(
+                          days: item,
+                          ticked: set.contains(item),
+                          onChanged: onChanged == null
+                              ? null
+                              : (on) => onChanged!(item, on),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

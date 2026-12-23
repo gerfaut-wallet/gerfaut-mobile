@@ -739,9 +739,26 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionCard(
-          icon: LucideIcons.globe,
-          title: 'Network',
+        SectionCard.untitled(
+          foot: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Only wallets on the selected network are shown.',
+                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+              ),
+              if (_networkError != null) ...[
+                const SizedBox(height: GerfautSpacing.xs),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _networkError!,
+                    style: tokens.bodySmall.copyWith(color: tokens.pending),
+                  ),
+                ),
+              ],
+            ],
+          ),
           children: [
             for (var row = 0; row < _networkHints.length; row += 2) ...[
               IntrinsicHeight(
@@ -770,26 +787,58 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               if (row + 2 < _networkHints.length)
                 const SizedBox(height: GerfautSpacing.sm),
             ],
-            const SizedBox(height: GerfautSpacing.sm),
-            Text(
-              'Only wallets on the selected network are shown.',
-              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-            ),
-            if (_networkError != null) ...[
-              const SizedBox(height: GerfautSpacing.xs),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _networkError!,
-                  style: tokens.bodySmall.copyWith(color: tokens.pending),
-                ),
-              ),
-            ],
           ],
         ),
         SectionCard(
           icon: LucideIcons.server,
           title: 'Backend · ${network.label}',
+          // The save, and under it what came of it.
+          foot: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PrimaryButton(
+                  label: switch (_saving) {
+                    _BackendSave.idle || _BackendSave.asking => 'Save backend',
+                    _BackendSave.checking => 'Checking the certificate…',
+                    _BackendSave.writing => 'Saving…',
+                  },
+                  busy:
+                      _saving == _BackendSave.checking ||
+                      _saving == _BackendSave.writing ||
+                      test is BackendTesting,
+                  onPressed: _backendValid ? () => _saveBackend(network) : null,
+                ),
+              ),
+              if (_saveError != null) ...[
+                const SizedBox(height: GerfautSpacing.sm),
+                _LiveHint(reason: _saveError!, tokens: tokens),
+              ],
+              _BackendTestStatus(
+                network: network,
+                test: test,
+                onCancel: () =>
+                    ref.read(backendTestsProvider.notifier).cancel(network),
+                onTestAgain: () => ref
+                    .read(backendTestsProvider.notifier)
+                    .test(
+                      network,
+                      TestedBackend.of(
+                        settings.backendFor(network),
+                        ref.read(publicServersProvider(network)).value,
+                      ),
+                    ),
+              ),
+              if (_certificateNote != null) ...[
+                const SizedBox(height: GerfautSpacing.sm),
+                Text(
+                  _certificateNote!,
+                  style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                ),
+              ],
+            ],
+          ),
           children: [
             _BackendOption(
               value: _BackendKind.publicEsplora,
@@ -1004,48 +1053,6 @@ class _NetworkSectionState extends ConsumerState<NetworkSection> {
               Text(
                 'An address ending in .onion goes through Tor; the Tor '
                 'card below says which one.',
-                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-              ),
-            ],
-            const SizedBox(height: GerfautSpacing.md),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: PrimaryButton(
-                label: switch (_saving) {
-                  _BackendSave.idle || _BackendSave.asking => 'Save backend',
-                  _BackendSave.checking => 'Checking the certificate…',
-                  _BackendSave.writing => 'Saving…',
-                },
-                busy:
-                    _saving == _BackendSave.checking ||
-                    _saving == _BackendSave.writing ||
-                    test is BackendTesting,
-                onPressed: _backendValid ? () => _saveBackend(network) : null,
-              ),
-            ),
-            if (_saveError != null) ...[
-              const SizedBox(height: GerfautSpacing.sm),
-              _LiveHint(reason: _saveError!, tokens: tokens),
-            ],
-            _BackendTestStatus(
-              network: network,
-              test: test,
-              onCancel: () =>
-                  ref.read(backendTestsProvider.notifier).cancel(network),
-              onTestAgain: () => ref
-                  .read(backendTestsProvider.notifier)
-                  .test(
-                    network,
-                    TestedBackend.of(
-                      settings.backendFor(network),
-                      ref.read(publicServersProvider(network)).value,
-                    ),
-                  ),
-            ),
-            if (_certificateNote != null) ...[
-              const SizedBox(height: GerfautSpacing.sm),
-              Text(
-                _certificateNote!,
                 style: tokens.bodySmall.copyWith(color: tokens.textMuted),
               ),
             ],
