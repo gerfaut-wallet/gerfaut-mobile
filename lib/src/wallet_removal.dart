@@ -14,7 +14,8 @@ import 'state.dart';
 /// Forgets [walletId] everywhere the app holds it, once the vault no
 /// longer does.
 ///
-/// - Notifications still up for it, and only those.
+/// - Notifications still up for it, a timelock's included, and only
+///   those.
 /// - Histories and backups shared into the cache, which name the wallet
 ///   or hold it, whatever their age.
 /// - What the screens read of it: its snapshot, policy, coins, addresses

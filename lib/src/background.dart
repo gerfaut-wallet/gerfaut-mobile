@@ -1,6 +1,6 @@
 // The background check: a sync the system runs while Gerfaut is closed,
-// so a transaction that lands overnight is told in the morning. Android
-// runs it at the cadence it is given.
+// so a transaction that lands overnight is told in the morning, and a
+// timelock in time. Android runs it at the cadence it is given.
 //
 // It talks to the backend already configured for the workspace network
 // and to nothing else. There is no Gerfaut server in this path, and the
@@ -98,8 +98,9 @@ Future<bool> runBackgroundCheck({
     final settings = await bridge.getSettings();
     final prefs = settings.appPrefs;
     // The isolate reads the same preferences the screens write: a check
-    // that the user turned off must not notify, and must not sync.
-    if (!settings.preferences.notifyNewTx) return true;
+    // that the user turned off must not notify, and must not sync. It
+    // serves both notices: either one is enough for it to look.
+    if (!settings.preferences.notifies) return true;
     // Nothing is posted while disguised. The isolate has no channel to
     // the activity, so it reads the marker the activity keeps on disk.
     if (await isDisguised()) return true;
@@ -112,23 +113,37 @@ Future<bool> runBackgroundCheck({
         (await bridge.liveStatus()).state != WatchState.off) {
       return true;
     }
-    final SyncAllReport report;
+    final notices = service ?? LocalNotificationService();
     try {
-      report = await bridge.syncAll(settings.activeNetwork);
+      final SyncAllReport report;
+      try {
+        report = await bridge.syncAll(settings.activeNetwork);
+      } finally {
+        // The settings say when the last check looked, and so whether
+        // Android lets it run at all: a check that failed still ran.
+        await _stamp(bridge, now ?? DateTime.now());
+      }
+      // Only what nobody has said yet. A wallet's first sync is an
+      // import, and the core keeps none of it as news. Claimed with the
+      // notice of transactions off too, and dropped: turned on later, it
+      // must not tell of what came before.
+      final claimed = await claimAll(bridge, report.reports);
+      await announceFromVault(
+        bridge,
+        notices,
+        claimed,
+        isDisguised: isDisguised,
+      );
     } finally {
-      // The settings say when the last check looked, and so whether
-      // Android lets it run at all: a check that failed still ran.
-      await _stamp(bridge, now ?? DateTime.now());
+      // After a sync that failed too: a timelock runs down whether or
+      // not the server answers, and the core says nothing of a wallet
+      // synced too long ago.
+      await announceTimelocksFromVault(
+        bridge,
+        notices,
+        isDisguised: isDisguised,
+      );
     }
-    // Only what nobody has said yet. A wallet's first sync is an
-    // import, and the core keeps none of it as news.
-    final claimed = await claimAll(bridge, report.reports);
-    await announceFromVault(
-      bridge,
-      service ?? LocalNotificationService(),
-      claimed,
-      isDisguised: isDisguised,
-    );
     return true;
   } on VaultInUseException {
     // Another opener holds the vault. It is healthy, and whoever holds

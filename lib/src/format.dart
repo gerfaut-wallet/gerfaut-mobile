@@ -268,6 +268,23 @@ String formatDuration(int seconds, {bool hedge = true}) {
   return '$about${unit(seconds ~/ _minute, 'minute')}';
 }
 
+/// A wait in the words of the core's notifications, days and hours
+/// rounded: `about 12 days`, `about 5 hours`, `under a minute`. For the
+/// timelock alerts alone, which say on screen the number their
+/// notification says.
+String roundedWait(int seconds) {
+  String about(int count, String name) =>
+      'about $count $name${count == 1 ? '' : 's'}';
+  int rounded(int unit) => (seconds + unit ~/ 2) ~/ unit;
+  if (seconds < _minute) return 'under a minute';
+  if (seconds < _hour) return about(seconds ~/ _minute, 'minute');
+  if (seconds < _day && rounded(_hour) < 24) {
+    return about(rounded(_hour), 'hour');
+  }
+  final days = rounded(_day);
+  return about(days < 1 ? 1 : days, 'day');
+}
+
 /// File-name slug of a wallet name: lowercase, runs of anything but
 /// letters and digits collapsed to one dash. `"Cold storage"` ->
 /// `"cold-storage"`; an empty result falls back to `"wallet"`.

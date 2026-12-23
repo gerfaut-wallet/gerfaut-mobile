@@ -7,6 +7,7 @@ import '../src/live.dart';
 import '../src/models.dart';
 import '../src/state.dart';
 import '../src/sync_refresh.dart';
+import '../src/timelocks.dart';
 import '../theme/tokens.dart';
 import '../widgets/amounts.dart';
 import '../widgets/app_bar.dart';
@@ -68,6 +69,16 @@ class HomeScreen extends ConsumerWidget {
 
     final settings = ref.watch(settingsProvider);
     final wallets = ref.watch(walletsProvider);
+    // The list waits for the first reading of the timelock alerts while
+    // they mark or move its cards: drawn before, it would change order
+    // under the finger. Read again, they stand meanwhile.
+    final asked = settings.value?.timelockAlerts;
+    final alerts = ref.watch(timelockAlertsProvider);
+    final placing =
+        asked != null &&
+        (asked.badge || asked.onTop) &&
+        !alerts.hasValue &&
+        !alerts.hasError;
     final masked = ref.watch(maskedProvider);
     final syncs = ref.watch(syncProvider);
     final sync = ref.read(syncProvider.notifier);
@@ -121,7 +132,7 @@ class HomeScreen extends ConsumerWidget {
           hint: 'Import a descriptor, xpub, or address to start watching it.',
         ),
       ),
-      (_, AsyncValue(:final value?)) => (
+      (_, AsyncValue(:final value?)) when !placing => (
         listState,
         _WalletList(
           wallets: value,
@@ -277,6 +288,10 @@ class HomeScreen extends ConsumerWidget {
 /// here until the vault has caught up, so nothing snaps back on the
 /// way; only this network's wallets are sent, so another network's keep
 /// their slots.
+///
+/// A wallet a timelock alert moves up stands above the others, and does
+/// not move by hand. That is a view: it is never sent, so it keeps its
+/// place in the vault's order and is back there once the alert is over.
 class _WalletList extends ConsumerStatefulWidget {
   const _WalletList({
     required this.wallets,
@@ -320,15 +335,46 @@ class _WalletListState extends ConsumerState<_WalletList> {
     return [for (final id in order) byId[id]!];
   }
 
+  /// The wallets a timelock alert moves up, the most pressing first, as
+  /// the core orders them.
+  List<WalletMeta> _raised() {
+    final alerts = ref.read(timelockAlertsProvider).value ?? const [];
+    final byId = {for (final wallet in widget.wallets) wallet.id: wallet};
+    return [
+      for (final alert in alerts)
+        if (alert.onTop) ?byId[alert.walletId],
+    ];
+  }
+
+  /// The ids of the others, in their order: those that move by hand.
+  List<String> _movable() {
+    final raised = {for (final wallet in _raised()) wallet.id};
+    return [
+      for (final wallet in _inOrder())
+        if (!raised.contains(wallet.id)) wallet.id,
+    ];
+  }
+
   Future<void> _reorder(int from, int to) async {
     if (from == to) return;
-    final ids = [for (final wallet in _inOrder()) wallet.id];
+    final ids = _movable();
     ids.insert(to, ids.removeAt(from));
     await _apply(ids);
   }
 
-  /// Hands [ids] to the vault, showing that order meanwhile.
-  Future<void> _apply(List<String> ids) async {
+  /// Hands [moved] to the vault, showing that order meanwhile: they take
+  /// the slots they hold between them, as the vault does it, and a
+  /// wallet moved up keeps its own.
+  Future<void> _apply(List<String> moved) async {
+    final moving = moved.toSet();
+    final next = moved.iterator;
+    final ids = [
+      for (final wallet in _inOrder())
+        if (moving.contains(wallet.id))
+          (next..moveNext()).current
+        else
+          wallet.id,
+    ];
     setState(() {
       _order = ids;
       _refused = null;
@@ -337,7 +383,7 @@ class _WalletListState extends ConsumerState<_WalletList> {
     // is read again through the container, which outlives it.
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      await ref.read(bridgeProvider).reorderWallets(ids);
+      await ref.read(bridgeProvider).reorderWallets(moved);
       // Read the vault back, then let the local order go: the provider
       // moves from one list to the next without a gap, so nothing snaps
       // back on the way, and an order set elsewhere afterwards — in the
@@ -354,16 +400,17 @@ class _WalletListState extends ConsumerState<_WalletList> {
       container.invalidate(walletsProvider);
       setState(() {
         _order = null;
-        _refused = (ids: ids, reason: '$error');
+        _refused = (ids: moved, reason: '$error');
       });
     }
   }
 
-  /// Whether [ids] are exactly the wallets on screen. A list that
-  /// changed underneath — a wallet added or removed meanwhile — leaves
-  /// a refused drop nothing to try again.
+  /// Whether [ids] are exactly the wallets on screen that move by hand.
+  /// A list that changed underneath — a wallet added or removed
+  /// meanwhile, or moved up by an alert — leaves a refused drop nothing
+  /// to try again.
   bool _covers(List<String> ids) {
-    final current = {for (final wallet in widget.wallets) wallet.id};
+    final current = _movable().toSet();
     return ids.length == current.length && ids.every(current.contains);
   }
 
@@ -378,6 +425,8 @@ class _WalletListState extends ConsumerState<_WalletList> {
 
   @override
   Widget build(BuildContext context) {
+    // Read by [_raised], here and between builds.
+    ref.watch(timelockAlertsProvider);
     final shown = _inOrder();
     final syncs = ref.watch(syncProvider);
     final refused = _refused;
@@ -429,6 +478,11 @@ class _WalletListState extends ConsumerState<_WalletList> {
     ({List<String> ids, String reason})? refused,
     bool stale,
   ) {
+    final raised = _raised();
+    final movable = [
+      for (final wallet in shown)
+        if (!raised.contains(wallet)) wallet,
+    ];
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
       child: ReorderableListView.builder(
@@ -441,62 +495,85 @@ class _WalletListState extends ConsumerState<_WalletList> {
         // gap under the note is the header's to set.
         // The note opens its place above the cards rather than pushing
         // them down in one jump; only this bounded header moves.
-        header: OpeningPlace(
-          child: refused == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
-                  child: GerfautNotice(
-                    tone: NoticeTone.info,
-                    // It lands in reaction to the drop, and nothing else
-                    // on the screen says the order went back.
-                    liveRegion: true,
-                    message: 'The new order could not be saved.',
-                    hint: stale ? 'The list changed. Drag again.' : null,
-                    detail: stale ? null : refused.reason,
-                    actionsBelow: true,
-                    action: stale
-                        ? SecondaryButton(label: 'Dismiss', onPressed: _dismiss)
-                        : ConfirmActions(
-                            cancel: SecondaryButton(
-                              label: 'Dismiss',
-                              onPressed: _dismiss,
-                            ),
-                            confirm: PrimaryButton(
-                              label: 'Try again',
-                              onPressed: _retry,
-                            ),
-                          ),
-                  ),
-                ),
+        // The wallets an alert moves up stand in it too, over the ones
+        // that move by hand: no hold lifts them, and none is dropped
+        // above them.
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            OpeningPlace(
+              child: refused == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
+                      child: GerfautNotice(
+                        tone: NoticeTone.info,
+                        // It lands in reaction to the drop, and nothing
+                        // else on the screen says the order went back.
+                        liveRegion: true,
+                        message: 'The new order could not be saved.',
+                        hint: stale ? 'The list changed. Drag again.' : null,
+                        detail: stale ? null : refused.reason,
+                        actionsBelow: true,
+                        action: stale
+                            ? SecondaryButton(
+                                label: 'Dismiss',
+                                onPressed: _dismiss,
+                              )
+                            : ConfirmActions(
+                                cancel: SecondaryButton(
+                                  label: 'Dismiss',
+                                  onPressed: _dismiss,
+                                ),
+                                confirm: PrimaryButton(
+                                  label: 'Try again',
+                                  onPressed: _retry,
+                                ),
+                              ),
+                      ),
+                    ),
+            ),
+            for (final wallet in raised)
+              KeyedSubtree(
+                key: ValueKey(wallet.id),
+                child: _card(context, wallet, syncs),
+              ),
+          ],
         ),
-        itemCount: shown.length,
+        itemCount: movable.length,
         onReorderItem: _reorder,
         itemBuilder: (context, index) {
-          final wallet = shown[index];
+          final wallet = movable[index];
           // A hold lifts the card; a tap still opens it. A handle would
           // be a permanent target for a rare gesture on every card.
           return ReorderableDelayedDragStartListener(
             key: ValueKey(wallet.id),
             index: index,
-            child: _WalletCard(
-              wallet: wallet,
-              error: syncs.failureOf(wallet.id),
-              unknown: syncs.isFirstSync(wallet, refreshing: widget.refreshing),
-              // How much of it Live follows, only while Live runs and
-              // cannot follow everything.
-              coverage: ref.watch(walletCoverageProvider(wallet.id)),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => WalletHomeScreen(walletId: wallet.id),
-                  ),
-                );
-              },
-            ),
+            child: _card(context, wallet, syncs),
           );
         },
       ),
+    );
+  }
+
+  Widget _card(BuildContext context, WalletMeta wallet, WalletSyncs syncs) {
+    final alert = ref.watch(timelockAlertProvider(wallet.id));
+    return _WalletCard(
+      wallet: wallet,
+      error: syncs.failureOf(wallet.id),
+      alert: alert != null && alert.badge ? alert : null,
+      unknown: syncs.isFirstSync(wallet, refreshing: widget.refreshing),
+      // How much of it Live follows, only while Live runs and
+      // cannot follow everything.
+      coverage: ref.watch(walletCoverageProvider(wallet.id)),
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => WalletHomeScreen(walletId: wallet.id),
+          ),
+        );
+      },
     );
   }
 }
@@ -604,6 +681,7 @@ class _WalletCard extends StatelessWidget {
     required this.wallet,
     required this.onTap,
     this.error,
+    this.alert,
     this.coverage,
     this.unknown = false,
   });
@@ -623,6 +701,10 @@ class _WalletCard extends StatelessWidget {
   /// the figure right above it, and a stale balance stated as fact is a
   /// lie. A sync that went well has nothing to say.
   final String? error;
+
+  /// A timelock near or open, asked to be marked here: the other line a
+  /// card may carry, for what a glance at the list must not miss.
+  final TimelockAlert? alert;
 
   @override
   Widget build(BuildContext context) {
@@ -680,6 +762,9 @@ class _WalletCard extends StatelessWidget {
                     const SizedBox(height: GerfautSpacing.sm),
                     LiveCoveragePill(coverage: coverage!),
                   ],
+                  OpeningPlace(
+                    child: alert == null ? null : _timelock(tokens, alert!),
+                  ),
                   // The note opens its place when a sync fails and closes
                   // it when one succeeds, instead of resizing the card in
                   // one jump. A card built with it is drawn with it.
@@ -691,6 +776,26 @@ class _WalletCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Amber, open or not: the Policy page states where a path stands, the
+  /// list asks for a look.
+  Widget _timelock(GerfautTokens tokens, TimelockAlert alert) {
+    final style = tokens.label.copyWith(color: tokens.pending);
+    return Padding(
+      padding: const EdgeInsets.only(top: GerfautSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FirstLine(
+            style: style,
+            child: Icon(timelockGlyph(alert), size: 14, color: tokens.pending),
+          ),
+          const SizedBox(width: GerfautSpacing.xs),
+          Expanded(child: Text(timelockSentence(alert), style: style)),
+        ],
       ),
     );
   }

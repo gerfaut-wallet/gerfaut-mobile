@@ -16,6 +16,7 @@ import 'settings/general_section.dart';
 import 'settings/network_section.dart';
 import 'settings/notifications_section.dart';
 import 'settings/security_section.dart';
+import 'settings/timelock_alerts_card.dart';
 import 'settings/wallets_section.dart';
 import 'settings/widgets_section.dart';
 import '../widgets/readable_width.dart';
@@ -178,7 +179,7 @@ class SettingsScreen extends ConsumerWidget {
         // Disguised, nothing is posted whatever was chosen: the row
         // says so, as the switch on the page does.
         if (ref.watch(disguiseProvider).disguised) return 'Off · disguised';
-        if (!ref.watch(notifyNewTxProvider)) return 'Off';
+        if (!ref.watch(noticesOnProvider)) return 'Off';
         final cadence = ref.watch(backgroundCheckProvider);
         // Live is a name, and keeps its capital; a cadence reads on.
         return switch (cadence) {
@@ -234,6 +235,7 @@ class SettingsSectionScreen extends ConsumerWidget {
             SettingsSection.security => _cards(const [SecuritySection()]),
             SettingsSection.notifications => _cards(const [
               NotificationsSection(),
+              TimelockAlertsCard(),
               WidgetsSection(),
             ]),
             SettingsSection.backup => _cards(const [BackupSection()]),

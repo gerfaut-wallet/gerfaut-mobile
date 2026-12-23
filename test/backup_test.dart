@@ -1582,6 +1582,35 @@ void main() {
       expect(find.text('node.example.org:50002'), findsOneWidget);
     });
 
+    testWidgets('timelock alerts it carries are among what it replaces', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge();
+      bridge.onPreviewBackup = (_, _) => BackupPreview(
+        createdAt: 1755000000,
+        hasSettings: true,
+        wallets: preview().wallets,
+        timelockAlerts: const TimelockAlerts(
+          threshold: TimelockThreshold.days(60),
+          badge: true,
+        ),
+      );
+      await openBackup(tester, bridge);
+
+      expect(
+        find.text(
+          'Replaces your backend choice, gap limit and timelock alerts with '
+          "the backup's, and adds the certificates it accepted.",
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('TIMELOCK ALERTS'), findsOneWidget);
+      expect(find.text('Near means less than 60 days'), findsOneWidget);
+      expect(find.text('Mark in the wallet list'), findsOneWidget);
+      expect(find.text('Move to the top of the list'), findsNothing);
+    });
+
     testWidgets('settings that leave Tor or name an own node say so', (
       tester,
     ) async {

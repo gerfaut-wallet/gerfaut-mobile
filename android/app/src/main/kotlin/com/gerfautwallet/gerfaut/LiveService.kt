@@ -571,7 +571,7 @@ class LiveService : Service() {
                     manager.createNotificationChannel(
                         NotificationChannel(
                             NOTICES_CHANNEL_ID,
-                            "Transactions",
+                            "Transactions and timelocks",
                             NotificationManager.IMPORTANCE_DEFAULT,
                         ),
                     )

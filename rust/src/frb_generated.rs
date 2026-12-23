@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 503173265;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1430524615;
 
 // Section: executor
 
@@ -1287,6 +1287,44 @@ fn wire__crate__api__load_more_history_impl(
         },
     )
 }
+fn wire__crate__api__mute_timelock_alert_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "mute_timelock_alert",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_muted = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::mute_timelock_alert(api_id, api_muted).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__open_qr_scan_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2225,6 +2263,43 @@ fn wire__crate__api__set_preferences_impl(
         },
     )
 }
+fn wire__crate__api__set_timelock_settings_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_timelock_settings",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_change_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::set_timelock_settings(api_change_json).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__set_tor_settings_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2376,6 +2451,45 @@ fn wire__crate__api__set_wallet_live_pinned_impl(
         },
     )
 }
+fn wire__crate__api__set_wallet_timelock_alerts_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_wallet_timelock_alerts",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_alerts_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::set_wallet_timelock_alerts(api_id, api_alerts_json).await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__sync_all_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2481,6 +2595,80 @@ fn wire__crate__api__sync_wallet_impl(
                 transform_result_sse::<_, ()>(
                     (move || async move {
                         let output_ok = Ok::<_, ()>(crate::api::sync_wallet(api_id).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__timelock_alerts_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "timelock_alerts",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_network = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::timelock_alerts(api_network).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__timelock_notices_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "timelock_notices",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_context_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::timelock_notices(api_context_json).await)?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -2959,6 +3147,43 @@ fn wire__crate__api__wallet_snapshot_impl(
         },
     )
 }
+fn wire__crate__api__wallets_with_timelocks_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "wallets_with_timelocks",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_network = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok =
+                            Ok::<_, ()>(crate::api::wallets_with_timelocks(api_network).await)?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 
 // Section: dart2rust
 
@@ -3095,51 +3320,57 @@ fn pde_ffi_dispatcher_primary_impl(
         31 => wire__crate__api__live_stop_impl(port, ptr, rust_vec_len, data_len),
         33 => wire__crate__api__live_tick_impl(port, ptr, rust_vec_len, data_len),
         34 => wire__crate__api__load_more_history_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__open_qr_scan_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__parse_backend_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__parse_input_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__parse_input_with_options_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__preview_backup_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__preview_transaction_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__price_table_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__public_servers_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__push_qr_frame_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__receive_addresses_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__recent_broadcasts_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__remove_wallet_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__rename_wallet_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__reorder_wallets_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__rescan_wallet_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__retry_price_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__reveal_receive_address_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__set_active_network_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__set_app_lock_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__set_app_pref_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__set_backend_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__set_backend_trusting_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__set_biometric_unlock_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__set_gap_limit_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__set_preferences_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__set_tor_settings_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__set_update_automatic_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__set_wallet_icon_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__set_wallet_live_pinned_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__sync_all_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__sync_changes_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__sync_wallet_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__tor_activity_impl(port, ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__tor_connect_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__tor_status_impl(port, ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__total_balance_impl(port, ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__transaction_status_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__tx_detail_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__update_session_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__update_status_impl(port, ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__uses_tor_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__utxos_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__verify_app_lock_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__wallet_policy_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__wallet_snapshot_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__mute_timelock_alert_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__open_qr_scan_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__parse_backend_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__parse_input_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__parse_input_with_options_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__preview_backup_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__preview_transaction_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__price_table_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__public_servers_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__push_qr_frame_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__receive_addresses_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__recent_broadcasts_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__remove_wallet_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__rename_wallet_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__reorder_wallets_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__rescan_wallet_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__retry_price_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__reveal_receive_address_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__set_active_network_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__set_app_lock_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__set_app_pref_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__set_backend_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__set_backend_trusting_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__set_biometric_unlock_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__set_gap_limit_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__set_preferences_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__set_timelock_settings_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__set_tor_settings_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__set_update_automatic_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__set_wallet_icon_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__set_wallet_live_pinned_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__set_wallet_timelock_alerts_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__sync_all_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__sync_changes_impl(port, ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__sync_wallet_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__timelock_alerts_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__timelock_notices_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__tor_activity_impl(port, ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__tor_connect_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__tor_status_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__total_balance_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__transaction_status_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__tx_detail_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__update_session_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__update_status_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__uses_tor_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__utxos_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__verify_app_lock_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__wallet_policy_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__wallet_snapshot_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__wallets_with_timelocks_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

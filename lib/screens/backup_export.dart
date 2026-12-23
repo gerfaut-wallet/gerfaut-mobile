@@ -342,7 +342,9 @@ class _BackupExportScreenState extends ConsumerState<BackupExportScreen> {
         const SizedBox(height: GerfautSpacing.md),
         SettingSwitch(
           title: 'Include node settings',
-          hint: 'Your backend choice, accepted certificates and gap limit.',
+          hint:
+              'Your backend choice, accepted certificates, gap limit and '
+              'timelock alerts.',
           value: _includeSettings,
           onChanged: (value) => setState(() => _includeSettings = value),
         ),

@@ -138,6 +138,52 @@ Future<String> setWalletLivePinned({
 Future<String> reorderWallets({required List<String> ids}) =>
     RustLib.instance.api.crateApiReorderWallets(ids: ids);
 
+/// Changes some of the timelock alerts, from a serialized
+/// `TimelockAlertsChange` (the fields left out keep their value), and
+/// returns them all as stored, a serialized `TimelockAlerts`. They are
+/// read with the settings ([`get_settings`]).
+Future<String> setTimelockSettings({required String changeJson}) =>
+    RustLib.instance.api.crateApiSetTimelockSettings(changeJson: changeJson);
+
+/// Gives one wallet a threshold or paths of its own, or leaves it out of
+/// the alerts, from a serialized `WalletTimelockAlerts`; its default
+/// follows the settings. Read back with the wallet ([`list_wallets`]).
+Future<String> setWalletTimelockAlerts({
+  required String id,
+  required String alertsJson,
+}) => RustLib.instance.api.crateApiSetWalletTimelockAlerts(
+  id: id,
+  alertsJson: alertsJson,
+);
+
+/// The ids of the wallets of a network whose descriptor holds a
+/// timelock, in the order of the list. Returns a serialized
+/// `Vec<String>`.
+Future<String> walletsWithTimelocks({required String network}) =>
+    RustLib.instance.api.crateApiWalletsWithTimelocks(network: network);
+
+/// The wallets of a network whose timelocks are near or open, the most
+/// pressing first, a muted one included. Empty while the badge, the
+/// raise to the top and the notifications are all off. Returns a
+/// serialized `Vec<TimelockAlert>`.
+Future<String> timelockAlerts({required String network}) =>
+    RustLib.instance.api.crateApiTimelockAlerts(network: network);
+
+/// Mutes the alert of a wallet until its next reminder, its path
+/// opening, or another coin coming near; or brings it back.
+Future<String> muteTimelockAlert({required String id, required bool muted}) =>
+    RustLib.instance.api.crateApiMuteTimelockAlert(id: id, muted: muted);
+
+/// The timelocks to announce now, as notifications ready to post, in
+/// the words of the core and off the budget of [`live_notices`].
+/// `context_json` is a `notice::Context`. What it returns is recorded as
+/// said and never returned again, to any isolate: ask only when it can
+/// be posted, neither disguised nor refused by the system, and post it
+/// all. Returns a serialized `Vec<Notice>`, empty while the preference
+/// `notify_timelocks` is off.
+Future<String> timelockNotices({required String contextJson}) =>
+    RustLib.instance.api.crateApiTimelockNotices(contextJson: contextJson);
+
 Future<String> walletSnapshot({required String id}) =>
     RustLib.instance.api.crateApiWalletSnapshot(id: id);
 

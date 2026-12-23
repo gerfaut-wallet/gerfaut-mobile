@@ -17,6 +17,7 @@ const _preferences = {
   'fiat_currency': 'eur',
   'price_source': 'coingecko',
   'notify_new_tx': false,
+  'notify_timelocks': false,
   'explorer_ack': false,
 };
 
@@ -236,6 +237,7 @@ void main() {
       'fiat_currency': 'try',
       'price_source': 'coingecko',
       'notify_new_tx': true,
+      'notify_timelocks': true,
       'explorer_ack': false,
     };
 
@@ -250,6 +252,7 @@ void main() {
       expect(preferences.fiatCurrency.code, 'TRY');
       expect(preferences.priceSource, PriceSource.coingecko);
       expect(preferences.notifyNewTx, isTrue);
+      expect(preferences.notifyTimelocks, isTrue);
       expect(preferences.explorerAck, isFalse);
       final settings = Settings.fromJson({
         'active_network': 'signet',

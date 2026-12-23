@@ -417,6 +417,7 @@ class WalletMeta {
     this.scanGap = 20,
     this.livePinned = false,
     this.lastFailure,
+    this.timelockAlerts = const WalletTimelockAlerts(),
   });
 
   factory WalletMeta.fromJson(Map<String, dynamic> json) {
@@ -449,6 +450,12 @@ class WalletMeta {
           : SyncFailureStamp.fromJson(
               json['last_failure'] as Map<String, dynamic>,
             ),
+      // Left out by the core while the wallet follows the settings.
+      timelockAlerts: json['timelock_alerts'] == null
+          ? const WalletTimelockAlerts()
+          : WalletTimelockAlerts.fromJson(
+              json['timelock_alerts'] as Map<String, dynamic>,
+            ),
     );
   }
 
@@ -479,12 +486,22 @@ class WalletMeta {
   /// succeeds; null while the last one did not fail.
   final SyncFailureStamp? lastFailure;
 
+  /// The timelock alerts of this wallet, where they are its own.
+  final WalletTimelockAlerts timelockAlerts;
+
   bool get isSingleAddress => kind is SingleAddressKind;
 
-  /// The same wallet with the name, the icon or the pin changed: what a
-  /// rename, an icon pick or a pin leaves behind.
-  WalletMeta copyWith({String? name, WalletIcon? icon, bool? livePinned}) {
+  /// The same wallet with the name, the icon, the pin or its timelock
+  /// alerts changed: what a rename, an icon pick, a pin or a choice of
+  /// its own leaves behind.
+  WalletMeta copyWith({
+    String? name,
+    WalletIcon? icon,
+    bool? livePinned,
+    WalletTimelockAlerts? timelockAlerts,
+  }) {
     return WalletMeta(
+      timelockAlerts: timelockAlerts ?? this.timelockAlerts,
       id: id,
       name: name ?? this.name,
       icon: icon ?? this.icon,
@@ -1137,7 +1154,10 @@ enum NoticeKind {
   transaction('transaction'),
 
   /// A pending payment that is no longer coming.
-  dropped('dropped');
+  dropped('dropped'),
+
+  /// A timelock near, or open.
+  timelock('timelock');
 
   const NoticeKind(this.id);
 
@@ -1930,6 +1950,7 @@ class Settings {
     this.appLock,
     this.tor = TorSettings.automatic,
     this.retiredServers = const {},
+    this.timelockAlerts = const TimelockAlerts(),
   });
 
   factory Settings.fromJson(Map<String, dynamic> json) {
@@ -1962,6 +1983,12 @@ class Settings {
             in (json['retired_servers'] as Map<String, dynamic>? ?? {}).entries)
           Network.fromId(entry.key): entry.value as String,
       },
+      // Left out by the core while they are the default.
+      timelockAlerts: json['timelock_alerts'] == null
+          ? const TimelockAlerts()
+          : TimelockAlerts.fromJson(
+              json['timelock_alerts'] as Map<String, dynamic>,
+            ),
     );
   }
 
@@ -1993,6 +2020,9 @@ class Settings {
   /// rotation over the public servers until another is chosen; absent
   /// for a network whose choice stands.
   final Map<Network, String> retiredServers;
+
+  /// The timelock alerts of every wallet.
+  final TimelockAlerts timelockAlerts;
 
   /// Backend for a network, falling back to the public default.
   BackendConfig backendFor(Network network) =>
@@ -2489,6 +2519,356 @@ class PriceTable {
   }
 }
 
+/// The unit a [TimelockThreshold] is counted in. A block counts ten
+/// minutes.
+enum ThresholdUnit {
+  days('days', 'days', seconds: 86400, max: 730),
+  blocks('blocks', 'blocks', seconds: 600, max: 105120);
+
+  const ThresholdUnit(
+    this.id,
+    this.label, {
+    required this.seconds,
+    required this.max,
+  });
+
+  final String id;
+  final String label;
+
+  /// What one of it lasts.
+  final int seconds;
+
+  /// The most the core takes, two years in either unit; the least is 1.
+  final int max;
+
+  static ThresholdUnit fromId(String id) =>
+      ThresholdUnit.values.firstWhere((unit) => unit.id == id);
+}
+
+/// How near a timelock is near: under this much left. Mirrors
+/// `Threshold` in gerfaut-core, which bounds whatever it is given.
+class TimelockThreshold {
+  const TimelockThreshold(this.unit, this.value);
+
+  const TimelockThreshold.days(int value) : this(ThresholdUnit.days, value);
+
+  const TimelockThreshold.blocks(int value) : this(ThresholdUnit.blocks, value);
+
+  factory TimelockThreshold.fromJson(Map<String, dynamic> json) {
+    return TimelockThreshold(
+      ThresholdUnit.fromId(json['unit'] as String),
+      json['value'] as int,
+    );
+  }
+
+  final ThresholdUnit unit;
+  final int value;
+
+  int get seconds => value * unit.seconds;
+
+  /// About the same wait in [other], within what it takes: 30 days and
+  /// 4,320 blocks.
+  TimelockThreshold inUnit(ThresholdUnit other) => TimelockThreshold(
+    other,
+    (seconds / other.seconds).round().clamp(1, other.max),
+  );
+
+  Map<String, dynamic> toJson() => {'unit': unit.id, 'value': value};
+
+  @override
+  bool operator ==(Object other) =>
+      other is TimelockThreshold && other.unit == unit && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(unit, value);
+}
+
+/// Which paths an alert follows.
+enum AlertPaths {
+  /// Every path a timelock holds back.
+  all('all', 'All'),
+
+  /// The recovery path alone, the first one to open.
+  recovery('recovery', 'Recovery only');
+
+  const AlertPaths(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  /// One this build does not know reads as every path, as in the core:
+  /// more is said rather than less.
+  static AlertPaths fromId(String? id) {
+    for (final paths in AlertPaths.values) {
+      if (paths.id == id) return paths;
+    }
+    return AlertPaths.all;
+  }
+}
+
+/// The timelock alerts of every wallet, as the vault holds them. The
+/// default is the core's: thirty days, and nothing shown until asked
+/// for. Whether this device notifies is
+/// [Preferences.notifyTimelocks].
+class TimelockAlerts {
+  const TimelockAlerts({
+    this.threshold = const TimelockThreshold.days(30),
+    this.paths = AlertPaths.all,
+    this.badge = false,
+    this.onTop = false,
+    this.reminders = const [],
+  });
+
+  factory TimelockAlerts.fromJson(Map<String, dynamic> json) {
+    return TimelockAlerts(
+      threshold: TimelockThreshold.fromJson(
+        json['threshold'] as Map<String, dynamic>,
+      ),
+      paths: AlertPaths.fromId(json['paths'] as String),
+      badge: json['badge'] as bool,
+      onTop: json['on_top'] as bool,
+      reminders: [for (final days in json['reminders'] as List) days as int],
+    );
+  }
+
+  /// What near means, here and on the Policy page.
+  final TimelockThreshold threshold;
+  final AlertPaths paths;
+
+  /// A line on the wallet's card in the list.
+  final bool badge;
+
+  /// The wallet shown first in the list, its own place kept.
+  final bool onTop;
+
+  /// The days left at which a notification is said again, furthest
+  /// first.
+  final List<int> reminders;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! TimelockAlerts ||
+        other.threshold != threshold ||
+        other.paths != paths ||
+        other.badge != badge ||
+        other.onTop != onTop ||
+        other.reminders.length != reminders.length) {
+      return false;
+    }
+    for (final (index, days) in reminders.indexed) {
+      if (other.reminders[index] != days) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(threshold, paths, badge, onTop, Object.hashAll(reminders));
+}
+
+/// A change to some of the [TimelockAlerts], mirroring
+/// `TimelockAlertsChange`: what is left out keeps its value.
+class TimelockAlertsChange {
+  const TimelockAlertsChange({
+    this.threshold,
+    this.paths,
+    this.badge,
+    this.onTop,
+    this.reminders,
+  });
+
+  final TimelockThreshold? threshold;
+  final AlertPaths? paths;
+  final bool? badge;
+  final bool? onTop;
+  final List<int>? reminders;
+
+  /// These alerts with the change made here, and nothing else.
+  TimelockAlerts applyTo(TimelockAlerts alerts) => TimelockAlerts(
+    threshold: threshold ?? alerts.threshold,
+    paths: paths ?? alerts.paths,
+    badge: badge ?? alerts.badge,
+    onTop: onTop ?? alerts.onTop,
+    reminders: reminders ?? alerts.reminders,
+  );
+
+  /// The fields this change names, at what [alerts] holds.
+  TimelockAlertsChange heldIn(TimelockAlerts alerts) => TimelockAlertsChange(
+    threshold: threshold == null ? null : alerts.threshold,
+    paths: paths == null ? null : alerts.paths,
+    badge: badge == null ? null : alerts.badge,
+    onTop: onTop == null ? null : alerts.onTop,
+    reminders: reminders == null ? null : alerts.reminders,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'threshold': ?threshold?.toJson(),
+    'paths': ?paths?.id,
+    'badge': ?badge,
+    'on_top': ?onTop,
+    'reminders': ?reminders,
+  };
+}
+
+/// What one wallet does its own way, mirroring `WalletTimelockAlerts`:
+/// it follows the settings for the rest, and for everything by default.
+class WalletTimelockAlerts {
+  const WalletTimelockAlerts({this.enabled = true, this.threshold, this.paths});
+
+  factory WalletTimelockAlerts.fromJson(Map<String, dynamic> json) {
+    return WalletTimelockAlerts(
+      enabled: json['enabled'] as bool,
+      threshold: json['threshold'] == null
+          ? null
+          : TimelockThreshold.fromJson(
+              json['threshold'] as Map<String, dynamic>,
+            ),
+      paths: json['paths'] == null
+          ? null
+          : AlertPaths.fromId(json['paths'] as String),
+    );
+  }
+
+  /// Off, nothing is said of this wallet's timelocks outside its own
+  /// pages.
+  final bool enabled;
+  final TimelockThreshold? threshold;
+  final AlertPaths? paths;
+
+  Map<String, dynamic> toJson() => {
+    'enabled': enabled,
+    'threshold': ?threshold?.toJson(),
+    'paths': ?paths?.id,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is WalletTimelockAlerts &&
+      other.enabled == enabled &&
+      other.threshold == threshold &&
+      other.paths == paths;
+
+  @override
+  int get hashCode => Object.hash(enabled, threshold, paths);
+}
+
+/// Where the path of a [TimelockAlert] stands.
+sealed class TimelockStanding {
+  const TimelockStanding();
+
+  factory TimelockStanding.fromJson(Map<String, dynamic> json) {
+    return switch (json['kind'] as String) {
+      'closing' => TimelockClosing(
+        Remaining.fromJson(json['until'] as Map<String, dynamic>),
+      ),
+      'open' => const TimelockOpen(),
+      final kind => throw FormatException('unknown timelock standing: $kind'),
+    };
+  }
+}
+
+/// The path opens in [until].
+class TimelockClosing extends TimelockStanding {
+  const TimelockClosing(this.until);
+
+  final Remaining until;
+}
+
+/// The path is open, on a block a sync saw.
+class TimelockOpen extends TimelockStanding {
+  const TimelockOpen();
+}
+
+/// What brings a muted alert back.
+sealed class MutedUntil {
+  const MutedUntil();
+
+  factory MutedUntil.fromJson(Map<String, dynamic> json) {
+    return switch (json['kind'] as String) {
+      'reminder' => MutedUntilReminder(json['days'] as int),
+      'opening' => const MutedUntilOpening(),
+      'another_coin' => const MutedUntilAnotherCoin(),
+      final kind => throw FormatException('unknown end of a mute: $kind'),
+    };
+  }
+}
+
+/// The next reminder, [days] before the path opens.
+class MutedUntilReminder extends MutedUntil {
+  const MutedUntilReminder(this.days);
+
+  final int days;
+}
+
+/// The path opening.
+class MutedUntilOpening extends MutedUntil {
+  const MutedUntilOpening();
+}
+
+/// Another coin getting near: the path is open already.
+class MutedUntilAnotherCoin extends MutedUntil {
+  const MutedUntilAnotherCoin();
+}
+
+/// A wallet with a timelock near or open, as the core reads it.
+class TimelockAlert {
+  const TimelockAlert({
+    required this.walletId,
+    required this.path,
+    required this.role,
+    required this.standing,
+    required this.coins,
+    required this.of,
+    required this.badge,
+    required this.onTop,
+    required this.muted,
+    required this.asOf,
+  });
+
+  factory TimelockAlert.fromJson(Map<String, dynamic> json) {
+    return TimelockAlert(
+      walletId: json['wallet_id'] as String,
+      path: json['path'] as String,
+      role: BranchRole.fromId(json['role'] as String),
+      standing: TimelockStanding.fromJson(
+        json['standing'] as Map<String, dynamic>,
+      ),
+      coins: json['coins'] as int,
+      of: json['of'] as int,
+      badge: json['badge'] as bool,
+      onTop: json['on_top'] as bool,
+      muted: json['muted'] == null
+          ? null
+          : MutedUntil.fromJson(json['muted'] as Map<String, dynamic>),
+      asOf: json['as_of'] as int,
+    );
+  }
+
+  final String walletId;
+
+  /// The path as the Policy page names it.
+  final String path;
+  final BranchRole role;
+  final TimelockStanding standing;
+
+  /// How many of the wallet's coins the standing speaks for, out of
+  /// [of].
+  final int coins;
+  final int of;
+
+  /// Mark the wallet in the list; false while muted, or not asked for.
+  final bool badge;
+
+  /// Show the wallet before the others; as [badge].
+  final bool onTop;
+
+  /// What ends the mute, or null while the alert is not muted.
+  final MutedUntil? muted;
+
+  /// When the chain it was read on was last synced, in Unix seconds.
+  final int asOf;
+}
+
 /// The preferences both apps keep, as the vault holds them, mirroring
 /// `Preferences` in gerfaut-core. A vault that never stored one answers
 /// its default: the core decides those, and every field comes filled.
@@ -2500,6 +2880,7 @@ class Preferences {
     required this.fiatCurrency,
     required this.priceSource,
     required this.notifyNewTx,
+    required this.notifyTimelocks,
     required this.explorerAck,
   });
 
@@ -2511,6 +2892,7 @@ class Preferences {
       fiatCurrency: FiatCurrency(json['fiat_currency'] as String),
       priceSource: PriceSource.fromId(json['price_source'] as String)!,
       notifyNewTx: json['notify_new_tx'] as bool,
+      notifyTimelocks: json['notify_timelocks'] as bool,
       explorerAck: json['explorer_ack'] as bool,
     );
   }
@@ -2531,6 +2913,13 @@ class Preferences {
   /// A notice when a sync finds a transaction.
   final bool notifyNewTx;
 
+  /// A notice when a timelock gets near, at each reminder, and when its
+  /// path opens.
+  final bool notifyTimelocks;
+
+  /// Something may be notified: either notice is on.
+  bool get notifies => notifyNewTx || notifyTimelocks;
+
   /// The warning before an external explorer was read and accepted.
   final bool explorerAck;
 
@@ -2541,6 +2930,7 @@ class Preferences {
     FiatCurrency? fiatCurrency,
     PriceSource? priceSource,
     bool? notifyNewTx,
+    bool? notifyTimelocks,
     bool? explorerAck,
   }) {
     return Preferences(
@@ -2550,6 +2940,7 @@ class Preferences {
       fiatCurrency: fiatCurrency ?? this.fiatCurrency,
       priceSource: priceSource ?? this.priceSource,
       notifyNewTx: notifyNewTx ?? this.notifyNewTx,
+      notifyTimelocks: notifyTimelocks ?? this.notifyTimelocks,
       explorerAck: explorerAck ?? this.explorerAck,
     );
   }
@@ -2563,6 +2954,7 @@ class Preferences {
       other.fiatCurrency == fiatCurrency &&
       other.priceSource == priceSource &&
       other.notifyNewTx == notifyNewTx &&
+      other.notifyTimelocks == notifyTimelocks &&
       other.explorerAck == explorerAck;
 
   @override
@@ -2573,6 +2965,7 @@ class Preferences {
     fiatCurrency,
     priceSource,
     notifyNewTx,
+    notifyTimelocks,
     explorerAck,
   );
 }
@@ -2587,6 +2980,7 @@ class PreferencesChange {
     this.fiatCurrency,
     this.priceSource,
     this.notifyNewTx,
+    this.notifyTimelocks,
     this.explorerAck,
   });
 
@@ -2596,6 +2990,7 @@ class PreferencesChange {
   final FiatCurrency? fiatCurrency;
   final PriceSource? priceSource;
   final bool? notifyNewTx;
+  final bool? notifyTimelocks;
   final bool? explorerAck;
 
   /// These preferences with the change made here: the fields it names,
@@ -2607,6 +3002,7 @@ class PreferencesChange {
     fiatCurrency: fiatCurrency,
     priceSource: priceSource,
     notifyNewTx: notifyNewTx,
+    notifyTimelocks: notifyTimelocks,
     explorerAck: explorerAck,
   );
 
@@ -2618,6 +3014,9 @@ class PreferencesChange {
     fiatCurrency: fiatCurrency == null ? null : preferences.fiatCurrency,
     priceSource: priceSource == null ? null : preferences.priceSource,
     notifyNewTx: notifyNewTx == null ? null : preferences.notifyNewTx,
+    notifyTimelocks: notifyTimelocks == null
+        ? null
+        : preferences.notifyTimelocks,
     explorerAck: explorerAck == null ? null : preferences.explorerAck,
   );
 
@@ -2628,6 +3027,7 @@ class PreferencesChange {
     'fiat_currency': ?fiatCurrency?.id,
     'price_source': ?priceSource?.id,
     'notify_new_tx': ?notifyNewTx,
+    'notify_timelocks': ?notifyTimelocks,
     'explorer_ack': ?explorerAck,
   };
 }
@@ -3453,6 +3853,7 @@ class BackupPreview {
     this.backends = const [],
     this.electrumHosts = const [],
     this.gapLimit,
+    this.timelockAlerts,
   });
 
   factory BackupPreview.fromJson(Map<String, dynamic> json) {
@@ -3469,6 +3870,11 @@ class BackupPreview {
           .map((h) => h as String)
           .toList(),
       gapLimit: json['gap_limit'] as int?,
+      timelockAlerts: json['timelock_alerts'] == null
+          ? null
+          : TimelockAlerts.fromJson(
+              json['timelock_alerts'] as Map<String, dynamic>,
+            ),
     );
   }
 
@@ -3487,6 +3893,10 @@ class BackupPreview {
   /// The gap limit the settings would put in place, bounded as the
   /// restore bounds it. Null when the backup carries no settings.
   final int? gapLimit;
+
+  /// The timelock alerts the settings would put in place. Null when the
+  /// backup carries none.
+  final TimelockAlerts? timelockAlerts;
 }
 
 /// One node a backup would put in place, as its preview names it.
@@ -4299,7 +4709,8 @@ class NeedsPreimage extends BranchState {
 }
 
 /// The tone the core shows a branch's state in: confirmed when it is
-/// open, pending when it opens in under thirty days, neutral otherwise.
+/// open, pending when it opens within the threshold of the timelock
+/// alerts, neutral otherwise.
 enum BranchTone {
   confirmed('confirmed'),
   pending('pending'),
