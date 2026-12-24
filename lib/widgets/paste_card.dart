@@ -69,12 +69,16 @@ class _PasteCardState extends State<PasteCard> {
     return Container(
       decoration: SectionCard.frame(tokens),
       // The field has no edge of its own: the card says it is typed in.
-      foregroundDecoration: _focus.hasFocus
-          ? BoxDecoration(
-              borderRadius: BorderRadius.circular(GerfautRadius.lg),
-              border: Border.all(color: tokens.primary, width: 2),
-            )
-          : null,
+      // Always there, and clear without the focus: a decoration that comes
+      // and goes wraps the field anew, which drops the keyboard the tap
+      // has just called.
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(GerfautRadius.lg),
+        border: Border.all(
+          color: _focus.hasFocus ? tokens.primary : Colors.transparent,
+          width: 2,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
