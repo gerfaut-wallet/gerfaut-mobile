@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
+import 'package:gerfaut/screens/home.dart';
 import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
+import 'package:gerfaut/widgets/amounts.dart';
 import 'package:gerfaut/widgets/graduation.dart';
 
 import 'fakes.dart';
@@ -315,6 +317,95 @@ void main() {
       await tester.pumpAndSettle();
       expect(_inTotal(findMasked()), findsOneWidget);
       expect(_inTotal(find.text('—')), findsNothing);
+    });
+  });
+
+  group('what is pending under the total', () {
+    FakeBridge pending({required int incoming, required int outgoing}) =>
+        _home([
+            makeMeta(id: 'w1', totalSats: 50000000, lastSync: _stamp),
+            makeMeta(
+              id: 'w2',
+              name: 'Vault',
+              totalSats: 30000000,
+              lastSync: _stamp,
+            ),
+          ])
+          ..total = TotalBalance(
+            network: Network.mainnet,
+            totalSats: 80000000,
+            wallets: 2,
+            unsynced: 0,
+            pending: PendingTotal(
+              incomingSats: incoming,
+              outgoingSats: outgoing,
+            ),
+          );
+    List<int> shown(WidgetTester tester) => [
+      for (final line in tester.widgetList<PendingAmount>(
+        _inTotal(find.byType(PendingAmount)),
+      ))
+        line.sats,
+    ];
+
+    testWidgets('is not there once everything is settled', (tester) async {
+      final bridge = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isEmpty);
+      expect(_inTotal(find.text('pending')), findsNothing);
+    });
+
+    for (final (name, incoming, outgoing, lines) in [
+      ('coming in', 250000, 0, [250000]),
+      ('going out', 0, 41150, [-41150]),
+      ('both, a line each', 250000, 41150, [250000, -41150]),
+      ('that moves nothing', 0, 0, [0]),
+    ]) {
+      testWidgets('is said, $name, the total unchanged', (tester) async {
+        final bridge = pending(incoming: incoming, outgoing: outgoing);
+        await tester.pumpWidget(_app(bridge));
+        await tester.pumpAndSettle();
+        expect(shown(tester), lines);
+        expect(
+          _inTotal(find.textContaining('0.80000000', findRichText: true)),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('says neither how much nor which way once hidden', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final bridge = pending(incoming: 250000, outgoing: 41150);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('+0.00250000 BTC'), findsOneWidget);
+      expect(find.text('-0.00041150 BTC'), findsOneWidget);
+      final total = _inTotal(find.byType(MergeSemantics));
+      expect(
+        tester.getSemantics(total).label,
+        allOf(
+          contains('+0.00250000 BTC pending'),
+          contains('-0.00041150 BTC pending'),
+        ),
+      );
+      final row = tester.getRect(find.byType(WalletRow).first);
+
+      ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+      ).read(maskedProvider.notifier).toggle();
+      await tester.pumpAndSettle();
+      // One line, whatever stood there, and nothing under it moved.
+      expect(_inTotal(find.text('pending')).hitTestable(), findsOneWidget);
+      expect(
+        'pending'.allMatches(tester.getSemantics(total).label),
+        hasLength(1),
+      );
+      expect(tester.getSemantics(total).label, isNot(matches(r'\d')));
+      expect(tester.getRect(find.byType(WalletRow).first), row);
+      semantics.dispose();
     });
   });
 

@@ -381,6 +381,42 @@ class PendingAmount extends ConsumerWidget {
   }
 }
 
+/// [PendingAmount] over several wallets: what is coming in and what is
+/// going out, a line each. Hidden, one line stands for both, and says
+/// neither how much nor which way; the other keeps its room, so nothing
+/// under it moves.
+class PendingTotalAmount extends ConsumerWidget {
+  const PendingTotalAmount({super.key, required this.pending});
+
+  final PendingTotal pending;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final masked = ref.watch(maskedProvider);
+    final lines = [
+      // Nothing either way is still pending: a transaction that leaves
+      // the total where it was.
+      if (pending.incomingSats > 0 || pending.outgoingSats == 0)
+        pending.incomingSats,
+      if (pending.outgoingSats > 0) -pending.outgoingSats,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (index, sats) in lines.indexed)
+          Visibility(
+            visible: !masked || index == 0,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: PendingAmount(sats: sats),
+          ),
+      ],
+    );
+  }
+}
+
 /// What a row carries, in the chosen unit and nothing else.
 ///
 /// A fiat figure beside an input reads as the value on the day of the

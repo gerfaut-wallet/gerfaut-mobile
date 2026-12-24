@@ -659,6 +659,7 @@ class _AllWallets extends ConsumerWidget {
     if (read.hasError && total == null) return const SizedBox.shrink();
     final behind = total?.unsynced ?? 0;
     final known = total != null && total.known;
+    final pending = known ? total.pending : null;
     return Padding(
       key: const ValueKey('all-wallets'),
       padding: const EdgeInsets.fromLTRB(
@@ -686,6 +687,10 @@ class _AllWallets extends ConsumerWidget {
               // say what is.
               unknownWords: 'Not synced yet',
             ),
+            if (pending != null) ...[
+              const SizedBox(height: GerfautSpacing.xs),
+              PendingTotalAmount(pending: pending),
+            ],
             if (known && behind > 0) ...[
               const SizedBox(height: GerfautSpacing.xs),
               Text(
