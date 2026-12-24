@@ -287,6 +287,18 @@ void main() {
     expect(find.text('In mempool'), findsOneWidget);
   });
 
+  testWidgets('a pending transaction is no taller than a settled one', (
+    tester,
+  ) async {
+    await _pump(tester, _bridge());
+    await _openTab(tester, 'Transactions');
+    final rows = find.byType(TxRow);
+    expect(rows, findsNWidgets(2));
+    for (final row in rows.evaluate()) {
+      expect(row.size!.height, GerfautTouch.target);
+    }
+  });
+
   testWidgets('a settled transaction keeps its word for a screen reader', (
     tester,
   ) async {

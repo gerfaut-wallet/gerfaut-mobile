@@ -222,7 +222,12 @@ class _TxWhen extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (timestamp == null) {
-          final style = tokens.data.copyWith(color: tokens.textMuted);
+          // Set as close as the figures of the other rows: the word and
+          // the txid then share a row's 48 dp.
+          final style = tokens.data.copyWith(
+            color: tokens.textMuted,
+            height: 1.4,
+          );
           return FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
