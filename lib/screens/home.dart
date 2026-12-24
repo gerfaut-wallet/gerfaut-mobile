@@ -713,7 +713,7 @@ class _AllWallets extends ConsumerWidget {
                             total.totalSats
                     ? [
                         for (final wallet in wallets)
-                          (sats: wallet.cachedBalance.total, icon: wallet.icon),
+                          (sats: wallet.cachedBalance.total, name: wallet.name),
                       ]
                     : const [],
               ),

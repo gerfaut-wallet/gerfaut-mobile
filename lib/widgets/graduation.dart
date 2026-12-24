@@ -4,10 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../src/ledger.dart';
-import '../src/models.dart';
 import '../theme/tokens.dart';
-import 'wallet_icon.dart';
-import 'word_glyph.dart';
+import 'fitted_text.dart';
 
 /// The days of a month as the graduations of a ruler, a notch a day. A
 /// day that received rises over the line, a day that spent drops under
@@ -170,10 +168,10 @@ class _WaitPainter extends CustomPainter {
 }
 
 /// What each wallet holds of them all, end to end along the edge of a
-/// ruler, in the order of the rows under it, each under the icon of its
-/// row. The rows give the figures, so a screen reader passes over it.
-/// With nothing to share, or nothing that may be shown, the ruler is
-/// blank and keeps its room.
+/// ruler, in the order of the rows under it, each over its name. The
+/// widest part is in ink, whatever its place. The rows give the figures,
+/// so a screen reader passes over it. With nothing to share, or nothing
+/// that may be shown, the ruler is blank and keeps its room.
 class ShareRuler extends StatelessWidget {
   const ShareRuler({super.key, required this.shares});
 
@@ -181,64 +179,75 @@ class ShareRuler extends StatelessWidget {
   final List<WalletShare> shares;
 
   static const double _ruler = 9;
-  static const double _icon = 14;
 
-  /// An icon two rows wear points at neither.
-  bool _tells(WalletIcon icon) =>
-      shares.where((share) => share.icon == icon).length == 1;
+  /// Under a part narrower than this, at the default text size, a name
+  /// would be cut to a few letters that name nothing: the part goes
+  /// without, and the order of the rows says whose it is.
+  static const double _name = 40;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    final style = tokens.label.copyWith(
+      letterSpacing: 0,
+      color: tokens.textMuted,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
     final spans = spansOf([for (final share in shares) share.sats]);
     final held = [
       for (final share in shares)
-        if (share.sats > 0) share.icon,
+        if (share.sats > 0) share.name,
     ];
-    final icon = WordGlyph.sizeAt(context, _icon);
-    return Column(
-      children: [
-        CustomPaint(
-          size: const Size(double.infinity, _ruler),
-          painter: _SharePainter(
-            spans: spans,
-            ink: tokens.text.withValues(alpha: 0.8),
-            notch: tokens.textMuted,
-          ),
-        ),
-        const SizedBox(height: GerfautSpacing.xs),
-        SizedBox(
-          height: icon,
-          child: LayoutBuilder(
-            builder: (context, box) => Stack(
-              children: [
-                for (final (index, span) in spans.indexed)
-                  // Only where it stands clear of its neighbours'.
-                  if ((span.end - span.start) * box.maxWidth >
-                          icon + GerfautSpacing.sm &&
-                      _tells(held[index]))
-                    Positioned(
-                      left:
-                          (span.start + span.end) / 2 * box.maxWidth - icon / 2,
-                      child: ExcludeSemantics(
-                        child: WalletGlyph(
-                          held[index],
-                          size: icon,
-                          color: tokens.textMuted,
-                        ),
-                      ),
-                    ),
-              ],
+    return ExcludeSemantics(
+      child: Column(
+        children: [
+          CustomPaint(
+            size: const Size(double.infinity, _ruler),
+            painter: _SharePainter(
+              spans: spans,
+              ink: tokens.text.withValues(alpha: 0.8),
+              notch: tokens.textMuted,
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: GerfautSpacing.xs),
+          SizedBox(
+            height: lineHeight(style, scaler),
+            child: LayoutBuilder(
+              builder: (context, box) => Stack(
+                children: [
+                  for (final (index, span) in spans.indexed)
+                    if (_roomFor(span, box.maxWidth) case final room
+                        when room >=
+                            min(
+                              scaler.scale(_name),
+                              textWidth(held[index], style, scaler),
+                            ))
+                      Positioned(
+                        left: span.start * box.maxWidth,
+                        width: room,
+                        child: Text(
+                          held[index],
+                          style: style,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  /// What a name may take under its part, clear of the next one's.
+  double _roomFor(ShareSpan span, double width) =>
+      (span.end - span.start) * width - (span.end < 1 ? GerfautSpacing.sm : 0);
 }
 
-/// What a wallet holds, under the icon its row wears.
-typedef WalletShare = ({int sats, WalletIcon icon});
+/// What a wallet holds, under the name its row wears.
+typedef WalletShare = ({int sats, String name});
 
 class _SharePainter extends CustomPainter {
   const _SharePainter({
@@ -279,6 +288,11 @@ class _SharePainter extends CustomPainter {
       canvas.drawRect(Rect.fromLTWH(0, _edge - 1, size.width, 1), paint);
       return;
     }
+    var widest = 0;
+    for (final (index, span) in spans.indexed) {
+      final (:start, :end) = spans[widest];
+      if (span.end - span.start > end - start) widest = index;
+    }
     for (final (index, span) in spans.indexed) {
       final cut = index == spans.length - 1 ? 0 : _cut;
       // A sliver still shows, at the far end too.
@@ -286,7 +300,11 @@ class _SharePainter extends CustomPainter {
       final end = max(span.end * size.width - cut, start + 1);
       // One wallet in ink, the next in grey, like the scale of a map: two
       // that touch are told apart even where the cut is all there is.
-      paint.color = index.isEven ? ink : notch.withValues(alpha: 0.6);
+      // Counted from the widest: a wallet that holds nearly everything
+      // is the ink, and not the ground the notches stand on.
+      paint.color = (index - widest).isEven
+          ? ink
+          : notch.withValues(alpha: 0.6);
       canvas.drawRect(Rect.fromLTRB(start, 0, end, _edge), paint);
     }
   }

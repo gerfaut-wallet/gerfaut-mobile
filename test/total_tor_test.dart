@@ -11,7 +11,6 @@ import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/widgets/graduation.dart';
-import 'package:gerfaut/widgets/wallet_icon.dart';
 
 import 'fakes.dart';
 
@@ -132,13 +131,6 @@ void main() {
         ],
         [5000, 7000],
       );
-      // The two rows wear the same icon: on the ruler it would point at
-      // neither.
-      expect(
-        find.descendant(of: ruler, matching: find.byType(WalletGlyph)),
-        findsNothing,
-      );
-
       // Hidden with the figure, and nothing under it moves.
       final before = tester.getRect(ruler);
       ProviderScope.containerOf(tester.element(ruler))
@@ -146,51 +138,63 @@ void main() {
           .toggle();
       await tester.pumpAndSettle();
       expect(tester.widget<ShareRuler>(ruler).shares, isEmpty);
+      expect(
+        find.descendant(of: ruler, matching: find.byType(Text)),
+        findsNothing,
+      );
       expect(tester.getRect(ruler), before);
     });
 
-    testWidgets('each part of the ruler wears the icon of its row', (
+    testWidgets('each part of the ruler stands over the name of its row', (
       tester,
     ) async {
       final bridge = _home([
-        makeMeta(
-          id: 'w1',
-          name: 'A',
-          totalSats: 5000,
-          lastSync: _stamp,
-          icon: WalletIcon.key,
-        ),
-        makeMeta(
-          id: 'w2',
-          name: 'B',
-          totalSats: 7000,
-          lastSync: _stamp,
-          icon: WalletIcon.shield,
-        ),
-        // Too thin a part for an icon: the row says it.
+        // Too thin a part for a name: the row says it.
+        makeMeta(id: 'w1', name: 'Dust', totalSats: 1, lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'Empty', lastSync: _stamp),
+        makeMeta(id: 'w3', name: 'Savings', totalSats: 5000, lastSync: _stamp),
+        makeMeta(id: 'w4', name: 'Vault', totalSats: 7000, lastSync: _stamp),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final ruler = find.byType(ShareRuler);
+      final names = find.descendant(of: ruler, matching: find.byType(Text));
+      expect(
+        [for (final name in tester.widgetList<Text>(names)) name.data],
+        ['Savings', 'Vault'],
+      );
+      final Rect(:left, :width) = tester.getRect(ruler);
+      expect(
+        [for (var i = 0; i < 2; i++) tester.getRect(names.at(i)).left],
+        [
+          closeTo(left + width * 1 / 12001, 0.1),
+          closeTo(left + width * 5001 / 12001, 0.1),
+        ],
+      );
+    });
+
+    testWidgets('names the wallet that holds nearly everything', (
+      tester,
+    ) async {
+      final bridge = _home([
+        makeMeta(id: 'w1', name: 'Savings', lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'Vault', totalSats: 10000, lastSync: _stamp),
         makeMeta(
           id: 'w3',
-          name: 'C',
-          totalSats: 1,
+          name: 'Donations',
+          totalSats: 67596886,
           lastSync: _stamp,
-          icon: WalletIcon.landmark,
         ),
       ]);
       await tester.pumpWidget(_app(bridge));
       await tester.pumpAndSettle();
 
-      final marks = find.descendant(
-        of: _inTotal(find.byType(ShareRuler)),
-        matching: find.byType(WalletGlyph),
+      final names = find.descendant(
+        of: find.byType(ShareRuler),
+        matching: find.byType(Text),
       );
-      expect(
-        [for (final mark in tester.widgetList<WalletGlyph>(marks)) mark.icon],
-        [WalletIcon.key, WalletIcon.shield],
-      );
-      expect(
-        tester.getCenter(marks.first).dx,
-        lessThan(tester.getCenter(marks.last).dx),
-      );
+      expect(tester.widget<Text>(names).data, 'Donations');
     });
 
     testWidgets(
