@@ -19,7 +19,8 @@ import 'rust/api.dart' as rust;
 /// unrecognized_input, private_material, invalid_input, too_many_parts,
 /// network_mismatch, wallet_not_found, duplicate_wallet, wrong_key,
 /// vault_in_use, vault, unreadable_backup, newer_format, sync,
-/// false_proof, broadcast, backend_unavailable, tor, descriptor, internal. The
+/// false_proof, broadcast, broadcast_unanswered, broadcast_unsent,
+/// backend_unavailable, tor, descriptor, internal. The
 /// bridge adds its own: not_initialized, bad_key, bad_json, random and
 /// live_running.
 class BridgeException implements Exception {

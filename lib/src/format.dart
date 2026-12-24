@@ -41,7 +41,7 @@ String? spokenIfMasked(String shown) => shown.contains(maskedValue)
     : null;
 
 final RegExp _figure = RegExp(
-  r'(\bwithin \d+ s(?:econds)?\b|\bHTTP \d{3}\b|\bos error \d+\b)'
+  r'(\b(?:within|after) \d+ s(?:econds)?\b|\bHTTP \d{3}\b|\bos error \d+\b)'
   r'|(^|[^\w.:-])\d+(?:\.\d+)?(?!\w|[.:-]\w)',
   multiLine: true,
 );
@@ -49,10 +49,10 @@ final RegExp _figure = RegExp(
 /// What a node answers a transaction with, its figures hidden: a refusal
 /// quotes the fee it was offered and the one it wants. The reason stays,
 /// and so do the names that hold a digit, and the figures of a server
-/// that never answered: a delay, an HTTP status, an error code. What
-/// comes before the node's words is ours, and names the server.
+/// that gave no verdict: a delay, an HTTP status, an error code. What
+/// comes before those words is ours, and names the server.
 String maskFigures(String refusal) {
-  const said = 'refused the transaction: ';
+  const said = ' the transaction: ';
   final found = refusal.indexOf(said);
   final at = found < 0 ? 0 : found + said.length;
   return refusal.substring(0, at) +

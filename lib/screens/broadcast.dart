@@ -109,13 +109,44 @@ final class _Decoding extends _BroadcastFlow {
   const _Decoding();
 }
 
-/// The preview, with the node's refusal, verbatim, when a send failed.
+/// The preview, and how the last send failed when one did.
 final class _Previewing extends _BroadcastFlow {
-  const _Previewing(this.preview, [this.refusal]);
+  const _Previewing(this.preview, [this.failure]);
 
   final TxPreview preview;
-  final String? refusal;
+  final _SendFailure? failure;
 }
+
+/// How a send that failed is named, with the core's own words. Only a
+/// failure known to come before any server had the transaction says it
+/// was not sent; one nobody can place counts as maybe gone, the reading
+/// that never leads to paying twice.
+typedef _SendFailure = ({String headline, String? advice, String detail});
+
+_SendFailure _sendFailure(String? kind, String detail) => switch (kind) {
+  'broadcast' => (
+    headline: 'The network refused this transaction.',
+    advice: null,
+    detail: detail,
+  ),
+  'broadcast_unsent' ||
+  'backend_unavailable' ||
+  'tor' ||
+  'invalid_input' ||
+  'private_material' ||
+  'network_mismatch' => (
+    headline: 'This transaction was not sent.',
+    advice: null,
+    detail: detail,
+  ),
+  _ => (
+    headline: 'This transaction may have been sent.',
+    advice:
+        'No server said whether it took it. Sync before you pay again. '
+        'Broadcasting this same transaction again is safe.',
+    detail: detail,
+  ),
+};
 
 /// The transaction is on its way to the backend.
 final class _Sending extends _BroadcastFlow {
@@ -301,10 +332,16 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
       recent.reload();
       _go(_Sent(preview, record), answering: ticket);
     } on BridgeException catch (error) {
-      _go(_Previewing(preview, error.message), answering: ticket);
+      _go(
+        _Previewing(preview, _sendFailure(error.kind, error.message)),
+        answering: ticket,
+      );
     } catch (error, stack) {
       debugPrint('broadcast: $error\n$stack');
-      _go(_Previewing(preview, internalFailure), answering: ticket);
+      _go(
+        _Previewing(preview, _sendFailure(null, internalFailure)),
+        answering: ticket,
+      );
     }
   }
 
@@ -335,8 +372,8 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
               : switch (_flow) {
                   _Composing() ||
                   _Decoding() => _buildInputStep(tokens, network),
-                  _Previewing(:final preview, :final refusal) =>
-                    _buildPreviewStep(tokens, preview, refusal: refusal),
+                  _Previewing(:final preview, :final failure) =>
+                    _buildPreviewStep(tokens, preview, failure: failure),
                   _Sending(:final preview) => _buildPreviewStep(
                     tokens,
                     preview,
@@ -442,7 +479,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
   Widget _buildPreviewStep(
     GerfautTokens tokens,
     TxPreview preview, {
-    String? refusal,
+    _SendFailure? failure,
     bool sending = false,
     RecentBroadcast? sent,
   }) {
@@ -526,11 +563,11 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             OpeningPlace(
-              child: refusal == null
+              child: failure == null
                   ? null
                   : Padding(
                       padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
-                      child: _RefusalBlock(message: refusal),
+                      child: _FailureBlock(failure: failure),
                     ),
             ),
             // Sent: the actions to send fade into the ways out.
@@ -1224,27 +1261,28 @@ class _FeeValue extends ConsumerWidget {
   }
 }
 
-/// The node's refusal, verbatim, under the preview: a refused
-/// broadcast is not a form error and must not vanish like a toast.
+/// How the send failed, the core's words verbatim, under the preview: a
+/// failed broadcast is not a form error and must not vanish like a toast.
 ///
-/// Amber, not red. The node said no: nothing moved, nothing leaked,
-/// and the transaction can be sent again once whatever it objected to
-/// is fixed. Red is what an unexpected outflow or a changed certificate
+/// Amber, not red. The node said no, or nobody answered: nothing moved
+/// that the person did not sign, and the same transaction can be sent
+/// again. Red is what an unexpected outflow or a changed certificate
 /// costs, and spending it here is what makes it inaudible there.
-class _RefusalBlock extends ConsumerWidget {
-  const _RefusalBlock({required this.message});
+class _FailureBlock extends ConsumerWidget {
+  const _FailureBlock({required this.failure});
 
-  final String message;
+  final _SendFailure failure;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final (:headline, :advice, :detail) = failure;
     return GerfautNotice(
       tone: NoticeTone.info,
       // It lands in reaction to the tap that sent the transaction, and
       // nothing else on the page says the send failed.
       liveRegion: true,
-      message: 'The network refused this transaction.',
-      detail: ref.watch(maskedProvider) ? maskFigures(message) : message,
+      message: advice == null ? headline : '$headline $advice',
+      detail: ref.watch(maskedProvider) ? maskFigures(detail) : detail,
     );
   }
 }

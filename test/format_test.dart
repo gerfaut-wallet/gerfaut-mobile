@@ -263,6 +263,9 @@ void main() {
           'node2.example:50002 refused the transaction: no answer within 20 s',
       'mempool.space refused the transaction: HTTP 503: service unavailable, fee 1000': 'mempool.space refused the transaction: HTTP 503: service unavailable, fee •••••',
       'node2.example:50002 refused the transaction: Connection refused (os error 111)': 'node2.example:50002 refused the transaction: Connection refused (os error 111)',
+      'node2.example:50002 gave no verdict on the transaction: timed out after 20 s': 'node2.example:50002 gave no verdict on the transaction: timed out after 20 s',
+      'node2.example gave no verdict on the transaction: node2.example: timed out after 20 s; node3.example: min relay fee not met, 0 < 11': 'node2.example gave no verdict on the transaction: node2.example: timed out after 20 s; node3.example: min relay fee not met, ••••• < •••••',
+      'node2.example:50002 did not take the transaction: HTTP 429: rate limited': 'node2.example:50002 did not take the transaction: HTTP 429: rate limited',
     };
     for (final MapEntry(key: refusal, value: masked) in refusals.entries) {
       expect(maskFigures(refusal), masked);
