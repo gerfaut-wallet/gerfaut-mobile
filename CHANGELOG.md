@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The built-in Tor is arti 0.49, which brings SQLite 3.54.
 - Through Tor, live watch, syncs, broadcasts, the price and the update check each use a circuit of their own, and every broadcast takes a new one. Before, the price and the update check could leave Tor by the same relay, which then saw both. All your wallets still sync over the same circuit. With your own Tor, this works as long as it separates connections by SOCKS username and password, which Tor does by default.
 - When one wallet cannot be read, the balance widget still shows the total of the others and counts that one among the wallets not synced yet.
+- Over Electrum, a first sync on mainnet downloads much less. Proving an old transaction now takes 63 block headers at most, where it could take 2,016. A wallet with transactions in 149 old blocks reads 0.64 MB of headers instead of 12 MB.
+- When all your wallets sync with the same Electrum server, they share one connection instead of opening one each. The more wallets you have, the more time this saves, especially through Tor. The server can then tell that these wallets belong to one person, which it could already guess from connections that followed one another.
 
 ### Removed
 
@@ -40,6 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On a wallet that watches a single address, the list of transactions could skip some of them, without "Load older transactions" to bring them back, when more than a thousand had been confirmed since the last sync. The list now stops where the sync did, and "Load older transactions" reads the rest. A wallet that already has such a gap shows its whole history again once you remove it and add it back.
 - Through Tor, the price from mempool.space, and its history for the charts, now come from its `.onion` address. Its site left most Tor exit relays without an answer, so the price often stayed missing. Without Tor, nothing changes.
 - When a Tor circuit fails, or stays silent for 15 seconds, the built-in Tor tries once more on another one, whatever the server. Before, it only did so for a `.onion` server, after 30 seconds of silence, and one bad relay was enough for the price or the update check to fail.
+- Over Electrum, a server still catching up with the blockchain could be refused as if it had given a false proof. The old payments it cannot prove yet now stay unconfirmed until it has the blocks.
+- Over Electrum, a watched address with a long history could fail to sync on a slow connection, because the server had to send its whole answer before a time limit. That limit now starts again each time a part of the answer arrives, and only the time limit of the whole sync remains.
 
 ### Security
 
