@@ -151,14 +151,15 @@ class CalendarNotch {
 /// The calendar from [start] to [end], in seconds: the days of a couple
 /// of months, then a notch every fifth day, then the months, then the
 /// quarters, so that no notch touches the next on a phone. The longer
-/// ones open a month while it is read in days, a year past that.
+/// ones open a month while it is read in days, a year past that. In UTC,
+/// as the export counts its days.
 List<CalendarNotch> calendarOf(int start, int end) {
   const day = 86400;
   final span = end - start;
   final inDays = span <= 400 * day;
   final step = span <= 70 * day ? 1 : 5;
   final everyMonths = span <= 2400 * day ? 1 : 3;
-  final first = DateTime.fromMillisecondsSinceEpoch(start * 1000);
+  final first = DateTime.fromMillisecondsSinceEpoch(start * 1000, isUtc: true);
   final notches = <CalendarNotch>[];
   void add(DateTime moment, String? name) {
     final at = moment.millisecondsSinceEpoch ~/ 1000;
@@ -168,14 +169,14 @@ List<CalendarNotch> calendarOf(int start, int end) {
   }
 
   for (var month = first.month; ; month++) {
-    final opens = DateTime(first.year, month);
+    final opens = DateTime.utc(first.year, month);
     if (opens.millisecondsSinceEpoch ~/ 1000 > end) return notches;
     if (inDays) {
-      final days = DateTime(opens.year, opens.month + 1, 0).day;
+      final days = DateTime.utc(opens.year, opens.month + 1, 0).day;
       // The last notch of a month leaves the next one its own room.
       for (var of = 1; of <= (step == 1 ? days : 26); of += step) {
         add(
-          DateTime(opens.year, opens.month, of),
+          DateTime.utc(opens.year, opens.month, of),
           of == 1 ? months[opens.month - 1] : null,
         );
       }

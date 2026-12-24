@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- On the Export screen, the dates you pick are now days in UTC, like the dates written in the file. They were days of your phone's time zone, so the file could hold a transaction dated the day before or the day after the ones you had picked.
 - Over Electrum, a watched address that showed a spend as a payment received for its change, read that way by an earlier version, is corrected at the next sync.
 - On a very active watched address, an older transaction you had loaded could leave the list at the next sync. It stays now. The balance was right all along.
 - When Gerfaut wears its calculator disguise and cannot start, you can take a screenshot of the calculator, as you can when the app is locked. The window is protected again before a wallet shows.

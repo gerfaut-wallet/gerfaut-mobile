@@ -61,27 +61,28 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   /// before it is read.
   ({String message, String? detail})? _failure;
 
-  /// Inclusive unix-second bounds of the picked days, local time.
-  int? get _fromSecs => _from == null
-      ? null
-      : DateTime(
-              _from!.year,
-              _from!.month,
-              _from!.day,
-            ).millisecondsSinceEpoch ~/
-            1000;
+  /// Inclusive unix-second bounds of the picked days. In UTC, as the
+  /// file is: its `date_utc` column then holds only days the reader
+  /// picked, wherever they are.
+  int? get _fromSecs => switch (_from) {
+    final DateTime day =>
+      DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch ~/ 1000,
+    null => null,
+  };
 
-  int? get _toSecs => _to == null
-      ? null
-      : DateTime(
-              _to!.year,
-              _to!.month,
-              _to!.day,
-              23,
-              59,
-              59,
-            ).millisecondsSinceEpoch ~/
-            1000;
+  int? get _toSecs => switch (_to) {
+    final DateTime day =>
+      DateTime.utc(
+            day.year,
+            day.month,
+            day.day,
+            23,
+            59,
+            59,
+          ).millisecondsSinceEpoch ~/
+          1000,
+    null => null,
+  };
 
   ExportOptions get _options => ExportOptions(
     from: _fromSecs,
@@ -104,12 +105,14 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   }
 
   Future<void> _pickDate({required bool from}) async {
-    final initial = (from ? _from : _to) ?? DateTime.now();
+    // The day it is in UTC, which may not be the reader's own.
+    final today = DateTime.now().toUtc();
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial,
+      initialDate: (from ? _from : _to) ?? today,
       firstDate: DateTime(2009),
-      lastDate: DateTime.now(),
+      lastDate: today,
+      currentDate: today,
     );
     if (picked == null) return;
     setState(() {
@@ -321,6 +324,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                     ),
                     const SizedBox(height: GerfautSpacing.xs),
                     Text(
+                      'Days in UTC, as the file dates each transaction. '
                       'Leave empty to export the full history.',
                       style: tokens.bodySmall.copyWith(color: tokens.textMuted),
                     ),
@@ -429,8 +433,8 @@ class _RangeEnds extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final style = tokens.figureOf(size: 12, color: tokens.textMuted);
     final scaler = MediaQuery.textScalerOf(context);
-    final first = formatDate(spread.start);
-    final last = formatDate(spread.end);
+    final first = formatUtcDate(spread.start);
+    final last = formatUtcDate(spread.end);
     Text day(String said, String date) =>
         Text(date, semanticsLabel: '$said $date', style: style);
 

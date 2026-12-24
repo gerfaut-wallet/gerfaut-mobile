@@ -227,6 +227,45 @@ void main() {
     expect(find.text('3 of 3 transactions selected'), findsOneWidget);
   });
 
+  // Out of UTC only, which a machine in UTC cannot tell: read in local
+  // time, a day of the reader's kept transactions the file dates the day
+  // before or after, and left out some it dates that very day.
+  testWidgets('a day is a day in UTC, as the file dates it', (tester) async {
+    int at(int day, int hour, int minute) =>
+        DateTime.utc(2025, 8, day, hour, minute).millisecondsSinceEpoch ~/ 1000;
+    final bridge = makeBridge();
+    bridge.snapshots['w1'] = makeSnapshot(
+      meta: bridge.wallets.single,
+      txs: [
+        tx('a' * 64, 5000, timestamp: at(11, 23, 59)),
+        tx('b' * 64, 6000, timestamp: at(12, 0, 0)),
+        tx('c' * 64, 7000, timestamp: at(12, 23, 59)),
+        tx('d' * 64, 8000, timestamp: at(13, 0, 0)),
+      ],
+    );
+    await tester.pumpWidget(exportApp(bridge, FakeCsvSharer()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Days in UTC'), findsOneWidget);
+    expect(find.text('Aug 11, 2025'), findsOneWidget);
+    expect(find.text('Aug 13, 2025'), findsOneWidget);
+
+    for (final bound in ['From', 'To']) {
+      await tester.tap(find.text(bound));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '08/12/2025');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('2 of 4 transactions selected'), findsOneWidget);
+
+    await tester.tap(find.text('Save file'));
+    await tester.pumpAndSettle();
+    final ExportOptions(:from, :to) = bridge.exportCalls.single;
+    expect((from, to), (at(12, 0, 0), at(13, 0, 0) - 1));
+  });
+
   testWidgets('saving writes the file where the user points', (tester) async {
     final sharer = FakeCsvSharer();
     final saver = FakeDocumentSaver();

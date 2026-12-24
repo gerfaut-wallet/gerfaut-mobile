@@ -225,6 +225,17 @@ String formatDate(int unixSeconds) {
   return '${months[local.month - 1]} $day, ${local.year}';
 }
 
+/// [formatDate], the day it was in UTC: for a date read beside those of
+/// an exported file.
+String formatUtcDate(int unixSeconds) {
+  final utc = DateTime.fromMillisecondsSinceEpoch(
+    unixSeconds * 1000,
+    isUtc: true,
+  );
+  final day = utc.day.toString().padLeft(2, '0');
+  return '${months[utc.month - 1]} $day, ${utc.year}';
+}
+
 /// A day without its year, in the order of [formatDate]: `Oct 03`. For
 /// a day close enough to the reader's that the year goes without
 /// saying.

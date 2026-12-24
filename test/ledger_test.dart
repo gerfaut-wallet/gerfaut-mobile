@@ -80,7 +80,10 @@ void main() {
     ];
 
     test('counts a few weeks in days, and names the months that open', () {
-      final notches = between(DateTime(2030, 1, 30), DateTime(2030, 3, 2));
+      final notches = between(
+        DateTime.utc(2030, 1, 30),
+        DateTime.utc(2030, 3, 2),
+      );
       expect(notches, hasLength(2 + 28 + 2));
       expect(names(notches), ['Feb', 'Mar']);
       expect(notches.first.at, 0);
@@ -88,16 +91,16 @@ void main() {
     });
 
     test('takes every fifth day over a few months', () {
-      final notches = between(DateTime(2030), DateTime(2030, 7));
+      final notches = between(DateTime.utc(2030), DateTime.utc(2030, 7));
       expect(notches, hasLength(6 * 6 + 1));
       expect(names(notches), ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul']);
     });
 
     test('counts the years by the month, then by the quarter', () {
-      final months = between(DateTime(2029, 12), DateTime(2032));
+      final months = between(DateTime.utc(2029, 12), DateTime.utc(2032));
       expect(months, hasLength(26));
       expect(names(months), ['2030', '2031', '2032']);
-      final quarters = between(DateTime(2020), DateTime(2032));
+      final quarters = between(DateTime.utc(2020), DateTime.utc(2032));
       expect(quarters, hasLength(12 * 4 + 1));
       expect(names(quarters).first, '2020');
     });
