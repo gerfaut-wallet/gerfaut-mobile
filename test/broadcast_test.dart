@@ -1240,7 +1240,7 @@ void main() {
         'mempool.space gave no verdict on the transaction: the server closed '
             'the connection',
       ),
-      'This transaction may have been sent. No server said whether it took '
+      'This transaction may have been sent. No server confirmed that it took '
           'it. Sync before you pay again. Broadcasting this same transaction '
           'again is safe.',
     ),

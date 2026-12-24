@@ -142,7 +142,7 @@ _SendFailure _sendFailure(String? kind, String detail) => switch (kind) {
   _ => (
     headline: 'This transaction may have been sent.',
     advice:
-        'No server said whether it took it. Sync before you pay again. '
+        'No server confirmed that it took it. Sync before you pay again. '
         'Broadcasting this same transaction again is safe.',
     detail: detail,
   ),
