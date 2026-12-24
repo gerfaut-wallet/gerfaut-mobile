@@ -112,11 +112,15 @@ class TxRow extends ConsumerWidget {
     required this.tx,
     required this.network,
     required this.onOpen,
+    this.underMonth = false,
   });
 
   final TxSummary tx;
   final Network network;
   final VoidCallback onOpen;
+
+  /// The band over the row names the month and its year.
+  final bool underMonth;
 
   /// The separator's indent: just past the chip, under the glyph, so no
   /// rule runs from edge to edge.
@@ -152,7 +156,7 @@ class TxRow extends ConsumerWidget {
     // Right after the chip, whose width is fixed: the glyph never moves
     // with the date or the amount.
     final glyph = _Glyph(status: tx.status, confirmations: tx.confirmations);
-    final when = _TxWhen(tx: tx);
+    final when = _TxWhen(tx: tx, yearSaid: large && underMonth);
     final amount = ListAmount(
       sats: tx.netSats,
       network: network,
@@ -205,14 +209,17 @@ class TxRow extends ConsumerWidget {
 }
 
 /// What names a transaction in its row: when it was mined, or, until it
-/// is, that it waits and its txid. Neither is ever cut at the end. A date too long for the
-/// row — a narrow phone, a large text size — puts its hour on a second
-/// line, and a txid drops characters from its middle. Past that, what
-/// is left scales down.
+/// is, that it waits and its txid. Neither is ever cut at the end. A date
+/// too long for the row — a narrow phone, a large text size — leaves out
+/// a year said above it, or puts its hour on a second line, and a txid
+/// drops characters from its middle. Past that, what is left scales down.
 class _TxWhen extends StatelessWidget {
-  const _TxWhen({required this.tx});
+  const _TxWhen({required this.tx, this.yearSaid = false});
 
   final TxSummary tx;
+
+  /// The band over the rows gives the year.
+  final bool yearSaid;
 
   @override
   Widget build(BuildContext context) {
@@ -259,9 +266,14 @@ class _TxWhen extends StatelessWidget {
           );
         }
         final style = tokens.figureOf(size: 13);
-        final whole = formatTimestamp(timestamp);
-        if (fitsLine(whole, constraints.maxWidth, style, scaler)) {
-          return Text(whole, style: style, maxLines: 1, softWrap: false);
+        for (final line in [
+          formatTimestamp(timestamp),
+          if (yearSaid)
+            '${formatDayMonth(timestamp)}, ${formatClock(timestamp)}',
+        ]) {
+          if (fitsLine(line, constraints.maxWidth, style, scaler)) {
+            return Text(line, style: style, maxLines: 1, softWrap: false);
+          }
         }
         return FittedBox(
           fit: BoxFit.scaleDown,

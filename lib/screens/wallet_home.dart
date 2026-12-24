@@ -443,7 +443,17 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
   final int transactions;
   final int utxos;
 
-  TabBar get _bar => TabBar(
+  /// The least air on each side of a tab's words.
+  static const double _air = GerfautSpacing.gutter;
+
+  /// [padding] on each side of each tab gives it the width of its words;
+  /// none shares the line in two halves.
+  TabBar _bar([double? padding]) => TabBar(
+    isScrollable: padding != null,
+    tabAlignment: padding == null ? null : TabAlignment.start,
+    labelPadding: padding == null
+        ? null
+        : EdgeInsets.symmetric(horizontal: padding),
     tabs: [
       Tab(
         child: _TabLabel(label: 'Transactions', count: transactions),
@@ -455,10 +465,10 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
   );
 
   @override
-  double get minExtent => _bar.preferredSize.height;
+  double get minExtent => _bar().preferredSize.height;
 
   @override
-  double get maxExtent => _bar.preferredSize.height;
+  double get maxExtent => _bar().preferredSize.height;
 
   @override
   Widget build(BuildContext context, double shrink, bool overlaps) {
@@ -468,34 +478,64 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
       color: tokens.surface,
       child: ReadableWidth(
         child: LayoutBuilder(
-          builder: (context, room) => MediaQuery.withClampedTextScaling(
-            maxScaleFactor: _scaleIn(context, room.maxWidth / 2),
-            child: _bar,
-          ),
+          builder: (context, line) => _fitted(context, line.maxWidth),
         ),
       ),
     );
   }
 
-  /// The largest text size at which the longer of the two labels fits
-  /// its tab, never under the size of the design: both tabs stop there,
-  /// so neither reads as the smaller one.
-  double _scaleIn(BuildContext context, double tab) {
+  /// The tabs at the reader's text size, on two halves while the longer
+  /// one fits its own. Past that, each takes the width of its words, so
+  /// the short one leaves its room to the long one, and both stop
+  /// growing at the same size, where the line is full: neither then reads
+  /// as the smaller one.
+  Widget _fitted(BuildContext context, double line) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final style = Theme.of(context).tabBarTheme.labelStyle!;
-    final widest = [('Transactions', transactions), ('UTXOs', utxos)]
-        .map(
-          (tab) => textWidth(
-            tab.$2 > 0 ? '${tab.$1}${tab.$2}' : tab.$1,
-            style,
-            TextScaler.noScaling,
-          ),
-        )
-        .reduce(max);
-    // Beside the words: the tab's own margins, the gap before the count
-    // and the padding of its pill.
-    const around =
-        2 * GerfautSpacing.md + GerfautSpacing.xs + 2 * GerfautSpacing.xs;
-    return max(1, (tab - around) / widest);
+    // What grows with the text, then what does not: the gap before the
+    // count and the padding of its pill.
+    final tabs = [
+      for (final (label, count) in [
+        ('Transactions', transactions),
+        ('UTXOs', utxos),
+      ])
+        (
+          words:
+              textWidth(label, style, TextScaler.noScaling) +
+              (count > 0
+                  ? textWidth(
+                      '$count',
+                      CountBadge.styleOf(tokens),
+                      TextScaler.noScaling,
+                    )
+                  : 0),
+          around: count > 0 ? 3 * GerfautSpacing.xs : 0.0,
+        ),
+    ];
+    final size = style.fontSize!;
+    final asked = MediaQuery.textScalerOf(context).scale(size) / size;
+    if (tabs.every(
+      (tab) =>
+          tab.words * asked + tab.around + 2 * GerfautSpacing.md <= line / 2,
+    )) {
+      return _bar();
+    }
+    final words = tabs.fold(0.0, (sum, tab) => sum + tab.words);
+    final around = tabs.fold(0.0, (sum, tab) => sum + tab.around);
+    final scale = min(
+      asked,
+      max(1.0, (line - around - 2 * tabs.length * _air) / words),
+    );
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: scale,
+      child: _bar(
+        // Rounded down: a hair too much, and the line would scroll.
+        max(
+          0.0,
+          ((line - around - words * scale) / (2 * tabs.length)).floorToDouble(),
+        ),
+      ),
+    );
   }
 
   // Only the counts change from one build of the page to the next.
@@ -869,6 +909,7 @@ class _TxList extends ConsumerWidget {
             row = TxRow(
               tx: tx,
               network: network,
+              underMonth: months.isNotEmpty,
               onOpen: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => TxDetailScreen(

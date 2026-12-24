@@ -138,8 +138,9 @@ class ListBand extends StatelessWidget {
 
   final String label;
 
-  /// Its days at a glance, at the far end of the line: under the label
-  /// when a large text size leaves it no room beside.
+  /// Its days at a glance, at the far end of the line. The rows say the
+  /// same: where a large text size leaves it no room beside the label, it
+  /// goes, rather than push the first of them off a small screen.
   final Widget? scale;
 
   @override
@@ -164,24 +165,14 @@ class ListBand extends StatelessWidget {
             final scale = this.scale;
             final room =
                 line.maxWidth - DayScale.size.width - GerfautSpacing.md;
-            if (scale == null) {
+            if (scale == null ||
+                !fitsLine(
+                  label,
+                  room,
+                  tokens.label,
+                  MediaQuery.textScalerOf(context),
+                )) {
               return Align(alignment: Alignment.centerLeft, child: name);
-            }
-            if (!fitsLine(
-              label,
-              room,
-              tokens.label,
-              MediaQuery.textScalerOf(context),
-            )) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  name,
-                  const SizedBox(height: GerfautSpacing.xs),
-                  ExcludeSemantics(child: scale),
-                ],
-              );
             }
             return Row(
               children: [
