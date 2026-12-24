@@ -4,6 +4,7 @@ import 'package:gerfaut/app.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/notice.dart';
+import 'package:gerfaut/widgets/strip.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'contrast.dart';
@@ -545,11 +546,13 @@ void main() {
         'light surfaceSunken': light.surfaceSunken,
         'light alertSurface': light.alertSurface,
         'light pendingSurface': light.pendingSurface,
+        'light strip': light.strip,
         'dark surface': dark.surface,
         'dark background': dark.background,
         'dark surfaceSunken': dark.surfaceSunken,
         'dark alertSurface': dark.alertSurface,
         'dark pendingSurface': dark.pendingSurface,
+        'dark strip': dark.strip,
       };
       for (final MapEntry(key: name, value: ground) in grounds.entries) {
         final ink = name.startsWith('dark') ? dark.textMuted : light.textMuted;
@@ -592,6 +595,168 @@ void main() {
       expect(_fill(tester, 'Dismiss'), tokens.surfaceSunken);
       final shape = _shape(tester, 'Dismiss') as RoundedRectangleBorder;
       expect(shape.side, BorderSide.none);
+    });
+  });
+
+  testWidgets('a secondary on a strip keeps an edge in both themes', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      final tokens = brightness == Brightness.dark
+          ? GerfautTokens.dark
+          : GerfautTokens.light;
+      await tester.pumpWidget(
+        _page(
+          brightness: brightness,
+          Strip(
+            child: SecondaryButton(label: 'Restore…', onPressed: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final shape = _shape(tester, 'Restore…') as RoundedRectangleBorder;
+      expect(shape.side.color, tokens.border, reason: brightness.name);
+    }
+  });
+
+  group('equal choices', () {
+    Widget grid(double width) => _page(
+      SizedBox(
+        width: width,
+        child: ActionGrid(
+          actions: [
+            for (final label in ['Next address', 'First unused', 'New address'])
+              RowAction(label: label, icon: LucideIcons.plus, onPressed: () {}),
+          ],
+        ),
+      ),
+    );
+    Rect box(WidgetTester tester, String label) =>
+        tester.getRect(find.widgetWithText(SecondaryButton, label));
+
+    testWidgets('go two to a line, the odd one on a whole line', (
+      tester,
+    ) async {
+      await tester.pumpWidget(grid(600));
+      final [next, first, fresh] = [
+        for (final label in ['Next address', 'First unused', 'New address'])
+          box(tester, label),
+      ];
+      expect(first.top, next.top);
+      expect(first.width, next.width);
+      expect(fresh.top, greaterThan(next.top));
+      expect((fresh.left, fresh.right), (next.left, first.right));
+    });
+
+    testWidgets('take a whole line each where one needs more than its half', (
+      tester,
+    ) async {
+      await tester.pumpWidget(grid(300));
+      expect(tester.takeException(), isNull);
+      for (final label in ['Next address', 'First unused', 'New address']) {
+        expect(box(tester, label).width, 300, reason: label);
+      }
+    });
+  });
+
+  group('the actions of a row', () {
+    Widget row({
+      double scale = 1,
+      double width = 400,
+      String? busy,
+      VoidCallback? onRescan,
+    }) => _page(
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(scale)),
+          child: SizedBox(
+            width: width,
+            child: RowActions(
+              actions: [
+                RowAction(
+                  label: 'Rename',
+                  icon: LucideIcons.pencil,
+                  onPressed: () {},
+                ),
+                RowAction(
+                  label: 'Icon',
+                  icon: LucideIcons.shapes,
+                  onPressed: () {},
+                ),
+                RowAction(
+                  label: 'Rescan',
+                  busyLabel: busy,
+                  icon: LucideIcons.scanSearch,
+                  onPressed: onRescan ?? () {},
+                ),
+                RowAction(
+                  label: 'Remove',
+                  icon: LucideIcons.trash2,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('share one line, each a full target', (tester) async {
+      var rescans = 0;
+      await tester.pumpWidget(row(onRescan: () => rescans++));
+      final line = tester.getCenter(find.text('Rename')).dy;
+      for (final label in ['Icon', 'Rescan', 'Remove']) {
+        expect(tester.getCenter(find.text(label)).dy, line, reason: label);
+        final size = tester.getSize(
+          find.widgetWithText(SecondaryButton, label),
+        );
+        expect(size.height, greaterThanOrEqualTo(48), reason: label);
+        expect(size.width, greaterThanOrEqualTo(48), reason: label);
+      }
+      await tester.tap(find.text('Rescan'));
+      expect(rescans, 1);
+    });
+
+    testWidgets('go to several lines at a large text size', (tester) async {
+      await tester.pumpWidget(row(scale: 2));
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getCenter(find.text('Rescan')).dy,
+        greaterThan(tester.getCenter(find.text('Rename')).dy),
+      );
+    });
+
+    testWidgets('go to several lines too where only their height lacks room', (
+      tester,
+    ) async {
+      // A tablet, a phone on its side: every word fits its cell, but a
+      // glyph over a word at twice the size is taller than the bar.
+      await tester.pumpWidget(row(scale: 2, width: 760));
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getCenter(find.text('Rescan')).dy,
+        greaterThan(tester.getCenter(find.text('Rename')).dy),
+      );
+    });
+
+    testWidgets('hold their cells while one of them works', (tester) async {
+      var rescans = 0;
+      await tester.pumpWidget(row());
+      final before = tester.getRect(
+        find.widgetWithText(SecondaryButton, 'Remove'),
+      );
+      await tester.pumpWidget(
+        row(busy: 'Rescanning…', onRescan: () => rescans++),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.widgetWithText(SecondaryButton, 'Remove')),
+        before,
+      );
+      await tester.tap(find.text('Rescanning…'), warnIfMissed: false);
+      expect(rescans, 0);
     });
   });
 }

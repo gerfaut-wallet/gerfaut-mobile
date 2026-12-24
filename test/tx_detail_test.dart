@@ -16,7 +16,9 @@ import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
 import 'package:gerfaut/widgets/icon_chip.dart';
+import 'package:gerfaut/widgets/io_row.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
+import 'package:gerfaut/widgets/strip.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'fakes.dart';
@@ -107,14 +109,11 @@ void _usePhone(WidgetTester tester, {double height = 6000}) {
   addTearDown(tester.view.reset);
 }
 
-/// The rules between sections, told apart from the hairlines inside the
-/// facts card by the one thing that differs: their colour.
-Finder _sectionRules() {
-  final hairline = GerfautTokens.light.border.withValues(alpha: 0.6);
-  return find.byWidgetPredicate(
-    (widget) => widget is Divider && widget.color == hairline,
-  );
-}
+/// The frame that holds [text], under the head that names it.
+Finder _registerOf(String text) => find.ancestor(
+  of: find.textContaining(text),
+  matching: find.byType(Register),
+);
 
 ProviderContainer _containerOf(WidgetTester tester) {
   return ProviderScope.containerOf(
@@ -443,18 +442,22 @@ void main() {
     expect(utf8.decode(utf8.encode(drawn)), isNot(contains('\uFFFD')));
   });
 
-  testWidgets('four hairlines hold the five sections apart', (tester) async {
+  testWidgets('inputs, outputs and facts each keep to one frame', (
+    tester,
+  ) async {
     _usePhone(tester);
     final bridge = FakeBridge(txDetails: {'w1:$_txid': _detail()});
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
-    // Header, diagram, the two lists, the facts, the raw bytes.
-    expect(_sectionRules(), findsNWidgets(4));
-    for (final rule in tester.widgetList<Divider>(_sectionRules())) {
-      expect(rule.height, 1);
-      expect(rule.thickness, 1);
-    }
+    expect(find.byType(Register), findsNWidgets(3));
+    int rows(String head) => find
+        .descendant(of: _registerOf(head), matching: find.byType(IoRow))
+        .evaluate()
+        .length;
+    expect(rows('INPUTS'), 1);
+    expect(rows('OUTPUTS'), 2);
+    expect(rows('TECHNICAL'), 0);
   });
 
   testWidgets('the page still fits at twice the text size', (tester) async {
@@ -468,6 +471,6 @@ void main() {
     // A RenderFlex that overflowed lands here: at this size a row that
     // cannot hold its figure is the first thing to go.
     expect(tester.takeException(), isNull);
-    expect(_sectionRules(), findsNWidgets(4));
+    expect(find.byType(Register), findsNWidgets(3));
   });
 }

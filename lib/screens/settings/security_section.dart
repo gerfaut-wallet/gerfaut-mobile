@@ -178,9 +178,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     // Until the vault has answered, no lock switch is drawn: it would
     // read "off" on a phone that is locked.
     if (settings == null) {
-      return const SectionCard(
-        icon: LucideIcons.lock,
-        title: 'Security',
+      return const SectionCard.untitled(
         children: [SettingsPending(what: 'The security settings')],
       );
     }
@@ -190,9 +188,7 @@ class _SecuritySectionState extends ConsumerState<SecuritySection> {
     final disguised = ref.watch(disguiseProvider).disguised;
     final pinLock = lock?.kind == LockKind.pin;
 
-    return SectionCard(
-      icon: LucideIcons.lock,
-      title: 'Security',
+    return SectionCard.untitled(
       children: [
         SettingSwitch(
           title: 'App lock',

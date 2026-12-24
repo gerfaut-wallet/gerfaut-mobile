@@ -3530,6 +3530,7 @@ class TxWarning {
     required this.kind,
     required this.message,
     required this.severity,
+    this.maskedMessage,
     this.blocking = false,
   });
 
@@ -3537,6 +3538,7 @@ class TxWarning {
     return TxWarning(
       kind: TxWarningKind.fromId(json['kind'] as String),
       message: json['message'] as String,
+      maskedMessage: json['masked_message'] as String?,
       severity: TxSeverity.fromId(json['severity'] as String?),
       blocking: json['blocking'] as bool? ?? false,
     );
@@ -3544,6 +3546,10 @@ class TxWarning {
 
   final TxWarningKind kind;
   final String message;
+
+  /// The same caution with its amounts hidden, for a screen that hides
+  /// them. Null when [message] tells none.
+  final String? maskedMessage;
 
   /// The tone to read it in, as the core decided it.
   final TxSeverity severity;
@@ -4271,6 +4277,7 @@ class TotalBalance {
     required this.totalSats,
     required this.wallets,
     required this.unsynced,
+    this.pending,
   });
 
   factory TotalBalance.fromJson(Map<String, dynamic> json) {
@@ -4279,6 +4286,10 @@ class TotalBalance {
       totalSats: json['total_sats'] as int,
       wallets: json['wallets'] as int,
       unsynced: json['unsynced'] as int,
+      pending: switch (json['pending']) {
+        final Map<String, dynamic> pending => PendingTotal.fromJson(pending),
+        _ => null,
+      },
     );
   }
 
@@ -4289,8 +4300,29 @@ class TotalBalance {
   /// Wallets never synced, which add nothing yet.
   final int unsynced;
 
+  /// What the transactions not yet in a block change in [totalSats],
+  /// which already counts them; null once everything is settled.
+  final PendingTotal? pending;
+
   /// Whether a figure can be shown: at least one wallet has synced.
   bool get known => unsynced < wallets;
+}
+
+/// The transactions not yet in a block, as they move what the wallets of
+/// a [TotalBalance] hold together: each counts once, on one side, so a
+/// payment from one wallet to another only takes its fee out.
+class PendingTotal {
+  const PendingTotal({required this.incomingSats, required this.outgoingSats});
+
+  factory PendingTotal.fromJson(Map<String, dynamic> json) => PendingTotal(
+    incomingSats: json['incoming_sats'] as int,
+    outgoingSats: json['outgoing_sats'] as int,
+  );
+
+  final int incomingSats;
+
+  /// Without its sign, fees included.
+  final int outgoingSats;
 }
 
 /// Where Tor stands right now.

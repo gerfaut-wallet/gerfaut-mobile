@@ -6,7 +6,9 @@ import '../src/format.dart';
 import '../src/models.dart';
 import '../src/state.dart';
 import '../theme/tokens.dart';
+import 'fitted_text.dart';
 import 'motion.dart';
+import 'word_glyph.dart';
 
 /// How old a sync may get before the line that dates it says so. An
 /// open app syncs every ten minutes: past thirty, three of those syncs
@@ -70,7 +72,9 @@ class SyncIndicator extends ConsumerWidget {
     // The line fades when what it says changes kind (syncing, synced,
     // failed, old), never when only its words move: "2 min ago" turning
     // into "3 min ago" is the same state and is replaced in place.
-    final words = _line(tokens, kind);
+    // On one line, cut at its end; a text so large that the end would be
+    // most of it gets a second one.
+    final words = _line(tokens, kind, lines: largeText(context) ? 2 : 1);
     final line = FadeInPlace(
       state: kind,
       child: reason == null ? words : _fullOnLongPress(reason, words),
@@ -118,7 +122,7 @@ class SyncIndicator extends ConsumerWidget {
     return _SyncKind.synced;
   }
 
-  Widget _line(GerfautTokens tokens, _SyncKind kind) {
+  Widget _line(GerfautTokens tokens, _SyncKind kind, {required int lines}) {
     final stamp = this.stamp;
     if (kind == _SyncKind.syncing) {
       return Text(
@@ -126,6 +130,7 @@ class SyncIndicator extends ConsumerWidget {
             ? syncingWords
             : '$syncingWords last sync ${relativeTime(stamp.at)}',
         style: tokens.label.copyWith(color: tokens.textMuted),
+        maxLines: lines,
         overflow: TextOverflow.ellipsis,
       );
     }
@@ -133,12 +138,13 @@ class SyncIndicator extends ConsumerWidget {
     Widget warned(IconData icon, String words) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: tokens.pending),
+        WordGlyph(icon, size: 12, color: tokens.pending),
         const SizedBox(width: GerfautSpacing.xs),
         Flexible(
-          child: Text(
+          child: JoinedText(
             words,
             style: tokens.label.copyWith(color: tokens.pending),
+            maxLines: lines,
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -156,6 +162,7 @@ class SyncIndicator extends ConsumerWidget {
       return Text(
         'Never synced',
         style: tokens.label.copyWith(color: tokens.textMuted),
+        maxLines: lines,
         overflow: TextOverflow.ellipsis,
       );
     }
@@ -163,9 +170,10 @@ class SyncIndicator extends ConsumerWidget {
     if (kind == _SyncKind.stale) {
       return warned(LucideIcons.clockAlert, words);
     }
-    return Text(
+    return JoinedText(
       words,
       style: tokens.label.copyWith(color: tokens.textMuted),
+      maxLines: lines,
       overflow: TextOverflow.ellipsis,
     );
   }

@@ -10,14 +10,16 @@ class CountBadge extends StatelessWidget {
 
   final int count;
 
+  static TextStyle styleOf(GerfautTokens tokens) => tokens.figureOf(
+    size: 11,
+    weight: FontWeight.w500,
+    color: tokens.textMuted,
+  );
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    final style = tokens.figureOf(
-      size: 11,
-      weight: FontWeight.w500,
-      color: tokens.textMuted,
-    );
+    final style = styleOf(tokens);
     return Container(
       // As wide as it is tall at least: one digit at a large text size
       // would otherwise stand taller than its padding makes it wide.

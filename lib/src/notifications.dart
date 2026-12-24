@@ -42,7 +42,15 @@ abstract class NotificationService {
   /// Takes off the screen the notifications posted for [walletId], and
   /// only those: a removed wallet must not stay named on the lock screen.
   Future<void> cancelForWallet(String walletId);
+
+  /// Takes off the screen the notifications that tell an amount, and
+  /// only those: posted before balances were hidden, they would go on
+  /// showing one.
+  Future<void> cancelAmounts();
 }
+
+/// An amount as the core writes it in a notice, in either unit.
+final RegExp _amountTold = RegExp(r'\d (BTC|sats)\b');
 
 /// The one channel Gerfaut posts on, transactions and timelocks alike;
 /// the user tunes or silences it from the system settings. One, so that
@@ -226,10 +234,17 @@ class LocalNotificationService
   /// notification is known to the system by both.
   /// One posted by a build from before the mark carries none, and stays.
   @override
-  Future<void> cancelForWallet(String walletId) async {
+  Future<void> cancelForWallet(String walletId) =>
+      _cancelWhere((active) => active.tag == walletId);
+
+  @override
+  Future<void> cancelAmounts() =>
+      _cancelWhere((active) => _amountTold.hasMatch(active.body ?? ''));
+
+  Future<void> _cancelWhere(bool Function(ActiveNotification) picked) async {
     for (final active in await _plugin.getActiveNotifications()) {
       final id = active.id;
-      if (id == null || active.tag != walletId) continue;
+      if (id == null || !picked(active)) continue;
       await _plugin.cancel(id: id, tag: active.tag);
     }
   }
@@ -395,6 +410,10 @@ Future<void> announceFromVault(
     service,
     bridge,
   ).announce(claimed, await _contextFromVault(bridge, settings));
+  // Hidden while it was being said.
+  if (!shared.masked && (await bridge.getSettings()).preferences.masked) {
+    await service.cancelAmounts();
+  }
 }
 
 /// Says the timelocks due, from a background isolate, under the rules of
@@ -538,9 +557,12 @@ class SyncAnnouncer {
     // everything the disguise hides.
     if (_ref.read(disguiseProvider).disguised) return;
     try {
-      await _ref
-          .read(newTxAnnouncerProvider)
-          .announce(claimed, await _context());
+      final context = await _context();
+      await _ref.read(newTxAnnouncerProvider).announce(claimed, context);
+      // Hidden while it was being said.
+      if (!context.masked && _ref.read(maskedProvider)) {
+        await _ref.read(notificationServiceProvider).cancelAmounts();
+      }
     } catch (_) {
       // A notification that cannot be posted is not a failed sync.
     }

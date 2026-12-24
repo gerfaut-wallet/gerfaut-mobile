@@ -16,6 +16,7 @@ import '../src/sentence.dart';
 import '../src/state.dart';
 import '../src/tx_file.dart';
 import '../theme/tokens.dart';
+import '../widgets/strip.dart';
 import '../widgets/address_chip.dart';
 import '../widgets/amounts.dart';
 import '../widgets/app_bar.dart';
@@ -26,13 +27,16 @@ import '../widgets/icon_chip.dart';
 import '../widgets/input_error.dart';
 import '../widgets/io_row.dart';
 import '../widgets/notice.dart';
+import '../widgets/paste_card.dart';
 import '../widgets/motion.dart';
 import '../widgets/op_return_preview.dart';
 import '../widgets/confirmation_pie.dart' show settledConfirmations;
 import '../widgets/tx_diagram.dart';
 import 'scan.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/dialog.dart';
+import '../widgets/word_glyph.dart';
 
 /// How often a sent transaction is checked with the backend.
 const Duration _statusPollInterval = Duration(seconds: 30);
@@ -358,146 +362,80 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
       _Composing(:final error) => error,
       _ => null,
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
+    return PinnedFoot(
+      page: ListView(
+        padding: const EdgeInsets.all(GerfautSpacing.md),
+        children: [
+          PasteCard(
+            label: 'Signed transaction or PSBT',
+            controller: _inputController,
+            example: 'cHNidP8B… (base64) or 02000000… (hex)',
+            maxLines: 8,
+            // Typing again answers a refusal: it goes at the first
+            // keystroke, and the hint comes back in its place.
+            // The rebuild also wakes Preview once there is text.
+            onChanged: (_) {
+              if (_flow is _Composing) _go(const _Composing());
+            },
+            filesHint: transactionFileHint,
+            onImport: decoding ? null : _importFile,
+            onScan: decoding ? null : _scan,
+          ),
+          const SizedBox(height: GerfautSpacing.gutter),
+          // One slot under the field, for the hint or for what went
+          // wrong in its place: the hint is kept, hidden, under the
+          // error, so the slot never shrinks below the hint's height
+          // and what follows moves only by what the error has over
+          // it. Preview is pinned to the bottom and never moves.
+          // The hint fades out under the error as the error's place
+          // opens; a hidden hint is not read out.
+          Stack(
             children: [
-              // Read once, on the field: its hint is an example, not a
-              // name.
-              ExcludeSemantics(
-                child: FieldLabel('Signed transaction or PSBT', tokens: tokens),
-              ),
-              const SizedBox(height: GerfautSpacing.sm),
-              Semantics(
-                label: 'Signed transaction or PSBT',
-                child: TextField(
-                  controller: _inputController,
-                  minLines: 4,
-                  maxLines: 8,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enableIMEPersonalizedLearning: false,
-                  keyboardType: TextInputType.multiline,
-                  style: tokens.data.copyWith(fontSize: tokens.body.fontSize),
-                  // Typing again answers a refusal: it goes at the first
-                  // keystroke, and the hint comes back in its place.
-                  // The rebuild also wakes Preview once there is text.
-                  onChanged: (_) {
-                    if (_flow is _Composing) _go(const _Composing());
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'cHNidP8B… (base64) or 02000000… (hex)',
-                    hintStyle: tokens.data.copyWith(
-                      fontSize: tokens.body.fontSize,
-                      color: tokens.textMuted,
-                    ),
-                    filled: true,
-                    fillColor: tokens.surfaceSunken,
-                    contentPadding: const EdgeInsets.all(GerfautSpacing.md),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(GerfautRadius.sm),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(GerfautRadius.sm),
-                      borderSide: BorderSide(color: tokens.primary, width: 2),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: GerfautSpacing.sm),
-              // One slot under the field, for the hint or for what went
-              // wrong in its place: the hint is kept, hidden, under the
-              // error, so the slot never shrinks below the hint's height
-              // and what follows moves only by what the error has over
-              // it. Preview is pinned to the bottom and never moves.
-              // The hint fades out under the error as the error's place
-              // opens; a hidden hint is not read out.
-              Stack(
-                children: [
-                  AnimatedOpacity(
-                    opacity: inputError == null ? 1 : 0,
-                    duration: GerfautMotion.base,
-                    curve: GerfautMotion.ease,
-                    child: Text(
-                      'Gerfaut never signs. It reads a finished transaction, '
-                      'shows what it does, and hands it to the network on '
-                      '${network.label}.',
-                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-                    ),
-                  ),
-                  OpeningPlace(
-                    child: inputError == null
-                        ? null
-                        : InputError(
-                            inputError.headline,
-                            detail: inputError.detail,
-                          ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: GerfautSpacing.md),
-              // Two other ways in: equal choices, neither in blue.
-              Wrap(
-                spacing: GerfautSpacing.sm,
-                runSpacing: GerfautSpacing.sm,
-                children: [
-                  // The line below is the button's hint, read with it.
-                  MergeSemantics(
-                    child: Semantics(
-                      hint: transactionFileHint,
-                      child: SecondaryButton(
-                        label: 'Import a file',
-                        icon: LucideIcons.fileUp,
-                        onPressed: decoding ? null : _importFile,
-                      ),
-                    ),
-                  ),
-                  SecondaryButton(
-                    label: 'Scan a QR code',
-                    icon: LucideIcons.scanLine,
-                    onPressed: decoding ? null : _scan,
-                  ),
-                ],
-              ),
-              const SizedBox(height: GerfautSpacing.sm),
-              // Said before the picker opens, in sight: a tooltip would
-              // wait for a long press nobody thinks of.
-              ExcludeSemantics(
+              AnimatedOpacity(
+                opacity: inputError == null ? 1 : 0,
+                duration: GerfautMotion.base,
+                curve: GerfautMotion.ease,
                 child: Text(
-                  transactionFileHint,
+                  'Gerfaut never signs. It reads a finished transaction, '
+                  'shows what it does, and hands it to the network on '
+                  '${network.label}.',
                   style: tokens.bodySmall.copyWith(color: tokens.textMuted),
                 ),
               ),
-              if (recent.isNotEmpty) ...[
-                const SizedBox(height: GerfautSpacing.lg),
-                FieldLabel('Recent broadcasts', tokens: tokens),
-                const SizedBox(height: GerfautSpacing.sm),
-                for (final (index, record) in recent.indexed) ...[
-                  if (index > 0) const SizedBox(height: GerfautSpacing.gutter),
-                  _StatusCard(
-                    key: ValueKey(record.txid),
-                    record: record,
-                    showTxid: true,
-                  ),
-                ],
-              ],
+              OpeningPlace(
+                child: inputError == null
+                    ? null
+                    : InputError(
+                        inputError.headline,
+                        detail: inputError.detail,
+                      ),
+              ),
             ],
           ),
+          if (recent.isNotEmpty) ...[
+            const SizedBox(height: GerfautSpacing.lg),
+            FieldLabel('Recent broadcasts', tokens: tokens),
+            const SizedBox(height: GerfautSpacing.sm),
+            for (final (index, record) in recent.indexed) ...[
+              if (index > 0) const SizedBox(height: GerfautSpacing.gutter),
+              _StatusCard(
+                key: ValueKey(record.txid),
+                record: record,
+                showTxid: true,
+              ),
+            ],
+          ],
+        ],
+      ),
+      foot: Padding(
+        padding: const EdgeInsets.all(GerfautSpacing.md),
+        child: PrimaryButton(
+          label: decoding ? 'Reading…' : 'Preview',
+          expand: true,
+          busy: decoding,
+          onPressed: _inputController.text.trim().isEmpty ? null : _decode,
         ),
-        Padding(
-          padding: const EdgeInsets.all(GerfautSpacing.md),
-          child: PrimaryButton(
-            label: decoding ? 'Reading…' : 'Preview',
-            expand: true,
-            busy: decoding,
-            onPressed: _inputController.text.trim().isEmpty ? null : _decode,
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -514,139 +452,134 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
     final claimed = preview.amountsDeclared;
     final mark = _claimedMark(listed: preview.amountsListed);
     final inputsTotal = sideTotal(preview.inputs.map((i) => i.valueSats));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
-            children: [
-              _Hero(preview: preview, tokens: tokens, sent: sent != null),
-              // The result opens its place under the hero.
-              OpeningPlace(
-                child: sent == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(top: GerfautSpacing.lg),
-                        child: _StatusCard(
-                          key: ValueKey(sent.txid),
-                          record: sent,
-                          sentTo: sent.backend,
-                        ),
-                      ),
-              ),
-              const SizedBox(height: GerfautSpacing.lg),
-              TxDiagram(
-                inputs: _inputBranches(preview.inputs),
-                outputs: _outputBranches(preview.outputs),
-                feeSats: preview.feeSats,
-                feeNote: claimed ? mark : null,
-              ),
-              if (preview.warnings.isNotEmpty) ...[
-                const SizedBox(height: GerfautSpacing.lg),
-                FieldLabel('Before you send', tokens: tokens),
-                const SizedBox(height: GerfautSpacing.sm),
-                for (final (index, warning) in preview.warnings.indexed) ...[
-                  if (index > 0) const SizedBox(height: GerfautSpacing.sm),
-                  _WarningRow(
-                    warning: warning,
-                    amountsDeclared: preview.amountsDeclared,
-                    tokens: tokens,
+    return PinnedFoot(
+      page: ListView(
+        padding: const EdgeInsets.all(GerfautSpacing.md),
+        children: [
+          _Hero(preview: preview, tokens: tokens, sent: sent != null),
+          // The result opens its place under the hero.
+          OpeningPlace(
+            child: sent == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: GerfautSpacing.lg),
+                    child: _StatusCard(
+                      key: ValueKey(sent.txid),
+                      record: sent,
+                      sentTo: sent.backend,
+                    ),
                   ),
-                ],
-              ],
-              const SizedBox(height: GerfautSpacing.lg),
-              IoListHeading(
-                title: 'Inputs',
-                count: preview.inputs.length,
-                totalSats: inputsTotal,
-                note: claimed && inputsTotal != null ? mark : null,
+          ),
+          const SizedBox(height: GerfautSpacing.lg),
+          TxDiagram(
+            inputs: _inputBranches(preview.inputs),
+            outputs: _outputBranches(preview.outputs),
+            feeSats: preview.feeSats,
+            feeNote: claimed ? mark : null,
+          ),
+          if (preview.warnings.isNotEmpty) ...[
+            const SizedBox(height: GerfautSpacing.lg),
+            FieldLabel('Before you send', tokens: tokens),
+            const SizedBox(height: GerfautSpacing.sm),
+            for (final (index, warning) in preview.warnings.indexed) ...[
+              if (index > 0) const SizedBox(height: GerfautSpacing.sm),
+              _WarningRow(
+                warning: warning,
+                amountsDeclared: preview.amountsDeclared,
+                tokens: tokens,
               ),
-              const SizedBox(height: GerfautSpacing.sm),
-              for (final (index, input) in preview.inputs.indexed) ...[
-                if (index > 0) const SizedBox(height: GerfautSpacing.sm),
+            ],
+          ],
+          const SizedBox(height: GerfautSpacing.lg),
+          Register(
+            head: IoListHeading(
+              title: 'Inputs',
+              count: preview.inputs.length,
+              totalSats: inputsTotal,
+              note: claimed && inputsTotal != null ? mark : null,
+            ),
+            rows: [
+              for (final input in preview.inputs)
                 _InputRow(input: input, tokens: tokens),
-              ],
-              const SizedBox(height: GerfautSpacing.lg),
-              IoListHeading(
-                title: 'Outputs',
-                count: preview.outputs.length,
-                totalSats: sideTotal(preview.outputs.map((o) => o.valueSats)),
-              ),
-              const SizedBox(height: GerfautSpacing.sm),
-              for (final (index, output) in preview.outputs.indexed) ...[
-                if (index > 0) const SizedBox(height: GerfautSpacing.sm),
+            ],
+          ),
+          const SizedBox(height: GerfautSpacing.gutter),
+          Register(
+            head: IoListHeading(
+              title: 'Outputs',
+              count: preview.outputs.length,
+              totalSats: sideTotal(preview.outputs.map((o) => o.valueSats)),
+            ),
+            rows: [
+              for (final output in preview.outputs)
                 _OutputRow(output: output, tokens: tokens),
-              ],
-              const SizedBox(height: GerfautSpacing.lg),
-              _TechnicalCard(preview: preview, tokens: tokens),
-              const SizedBox(height: GerfautSpacing.sm),
             ],
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(GerfautSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              OpeningPlace(
-                child: refusal == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: GerfautSpacing.md,
+          const SizedBox(height: GerfautSpacing.gutter),
+          _TechnicalCard(preview: preview, tokens: tokens),
+          const SizedBox(height: GerfautSpacing.sm),
+        ],
+      ),
+      foot: Padding(
+        padding: const EdgeInsets.all(GerfautSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OpeningPlace(
+              child: refusal == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: GerfautSpacing.md),
+                      child: _RefusalBlock(message: refusal),
+                    ),
+            ),
+            // Sent: the actions to send fade into the ways out.
+            FadeInPlace(
+              state: sent != null,
+              child: sent == null
+                  ? Row(
+                      children: [
+                        SecondaryButton(
+                          label: 'Back',
+                          onPressed: sending ? null : _back,
                         ),
-                        child: _RefusalBlock(message: refusal),
-                      ),
-              ),
-              // Sent: the actions to send fade into the ways out.
-              FadeInPlace(
-                state: sent != null,
-                child: sent == null
-                    ? Row(
-                        children: [
-                          SecondaryButton(
-                            label: 'Back',
-                            onPressed: sending ? null : _back,
+                        const SizedBox(width: GerfautSpacing.sm),
+                        Expanded(
+                          child: PrimaryButton(
+                            label: sending ? 'Broadcasting…' : 'Broadcast',
+                            icon: LucideIcons.radio,
+                            expand: true,
+                            busy: sending,
+                            // The state the pill reads, not a second one.
+                            onPressed: preview.readiness.sendable
+                                ? () => _confirmAndSend(preview)
+                                : null,
                           ),
-                          const SizedBox(width: GerfautSpacing.sm),
-                          Expanded(
-                            child: PrimaryButton(
-                              label: sending ? 'Broadcasting…' : 'Broadcast',
-                              icon: LucideIcons.radio,
-                              expand: true,
-                              busy: sending,
-                              // The state the pill reads, not a second one.
-                              onPressed: preview.readiness.sendable
-                                  ? () => _confirmAndSend(preview)
-                                  : null,
-                            ),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        // Leaving is the way out beside the screen's
+                        // action: secondary, so the blue stays with it.
+                        SecondaryButton(
+                          label: 'Done',
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        const SizedBox(width: GerfautSpacing.sm),
+                        Expanded(
+                          child: PrimaryButton(
+                            label: 'Broadcast another',
+                            expand: true,
+                            onPressed: _another,
                           ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          // Leaving is the way out beside the screen's
-                          // action: secondary, so the blue stays with it.
-                          SecondaryButton(
-                            label: 'Done',
-                            onPressed: () => Navigator.of(context).pop(),
-                          ),
-                          const SizedBox(width: GerfautSpacing.sm),
-                          Expanded(
-                            child: PrimaryButton(
-                              label: 'Broadcast another',
-                              expand: true,
-                              onPressed: _another,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ],
-          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -825,7 +758,7 @@ class _Pill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: ink),
+            WordGlyph(icon, size: 12, color: ink),
             const SizedBox(width: GerfautSpacing.xs),
           ],
           Text(
@@ -857,7 +790,7 @@ IconData _warningIcon(TxWarningKind kind) => switch (kind) {
 };
 
 /// One caution, in the tone the core gave it.
-class _WarningRow extends StatelessWidget {
+class _WarningRow extends ConsumerWidget {
   const _WarningRow({
     required this.warning,
     required this.amountsDeclared,
@@ -872,7 +805,8 @@ class _WarningRow extends StatelessWidget {
   final GerfautTokens tokens;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final masked = ref.watch(maskedProvider);
     // The tone is read, never decided here: the core asks the one
     // question — can funds or privacy be lost? — and answers it for
     // both applications. The glyph is all this screen picks, and it
@@ -883,7 +817,9 @@ class _WarningRow extends StatelessWidget {
         TxSeverity.info => NoticeTone.info,
       },
       icon: _warningIcon(warning.kind),
-      message: warning.message,
+      message: masked
+          ? warning.maskedMessage ?? warning.message
+          : warning.message,
       // The core says which coin went unconfirmed; what the page shows
       // in its place, and what to do about it, is the page's to say.
       hint: switch (warning.kind) {
@@ -1295,20 +1231,20 @@ class _FeeValue extends ConsumerWidget {
 /// and the transaction can be sent again once whatever it objected to
 /// is fixed. Red is what an unexpected outflow or a changed certificate
 /// costs, and spending it here is what makes it inaudible there.
-class _RefusalBlock extends StatelessWidget {
+class _RefusalBlock extends ConsumerWidget {
   const _RefusalBlock({required this.message});
 
   final String message;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return GerfautNotice(
       tone: NoticeTone.info,
       // It lands in reaction to the tap that sent the transaction, and
       // nothing else on the page says the send failed.
       liveRegion: true,
       message: 'The network refused this transaction.',
-      detail: message,
+      detail: ref.watch(maskedProvider) ? maskFigures(message) : message,
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../src/format.dart';
 import '../theme/tokens.dart';
+import 'strip.dart';
 
 /// Section title: uppercase label, muted.
 class FieldLabel extends StatelessWidget {
@@ -19,8 +20,8 @@ class FieldLabel extends StatelessWidget {
   }
 }
 
-/// A calm card of facts: a title, then label / value lines separated
-/// by hairlines, with room to breathe.
+/// A calm card of facts: a title on its band, then label / value lines
+/// separated by hairlines, with room to breathe.
 class FactsCard extends StatelessWidget {
   const FactsCard({
     super.key,
@@ -35,32 +36,15 @@ class FactsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: GerfautSpacing.md,
-        vertical: GerfautSpacing.sm + GerfautSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(GerfautRadius.lg),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FieldLabel(title, tokens: tokens),
-          const SizedBox(height: GerfautSpacing.xs),
-          for (final (index, row) in rows.indexed) ...[
-            if (index > 0)
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: tokens.border.withValues(alpha: 0.5),
-              ),
-            row,
-          ],
-        ],
-      ),
+    return Register(
+      head: FieldLabel(title, tokens: tokens),
+      rows: [
+        for (final row in rows)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: GerfautSpacing.md),
+            child: row,
+          ),
+      ],
     );
   }
 }

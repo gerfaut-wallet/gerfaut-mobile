@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/bridge.dart';
 import '../src/documents.dart';
@@ -17,8 +16,12 @@ import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/choice_group.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/input_error.dart';
 import '../widgets/notice.dart';
+import '../widgets/paste_card.dart';
+import '../widgets/section_card.dart';
+import '../widgets/strip.dart';
 import '../widgets/pinned_action_form.dart';
 import '../widgets/select_field.dart';
 import 'scan.dart';
@@ -400,44 +403,16 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
             : () => _parse(_rawController.text),
       ),
       children: [
-        // Read once, on the field: its hint is an example descriptor, a
-        // string of brackets nobody needs spelled out as its name.
-        ExcludeSemantics(
-          child: Text(
-            'DESCRIPTOR, EXTENDED PUBLIC KEY, OR ADDRESS',
-            style: tokens.label.copyWith(color: tokens.textMuted),
-          ),
-        ),
-        const SizedBox(height: GerfautSpacing.sm),
-        Semantics(
+        PasteCard(
           label: 'Descriptor, extended public key, or address',
-          child: TextField(
-            controller: _rawController,
-            maxLines: 5,
-            autocorrect: false,
-            enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            style: tokens.data.copyWith(fontSize: tokens.body.fontSize),
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'wpkh([fingerprint/84h/0h/0h]xpub.../0/*)',
-              hintStyle: tokens.data.copyWith(
-                fontSize: tokens.body.fontSize,
-                color: tokens.textMuted,
-              ),
-              filled: true,
-              fillColor: tokens.surfaceSunken,
-              contentPadding: const EdgeInsets.all(GerfautSpacing.md),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(GerfautRadius.sm),
-                borderSide: BorderSide.none,
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(GerfautRadius.sm),
-                borderSide: BorderSide(color: tokens.primary, width: 2),
-              ),
-            ),
-          ),
+          controller: _rawController,
+          example: 'wpkh([fingerprint/84h/0h/0h]xpub.../0/*)',
+          minLines: 5,
+          maxLines: 5,
+          onChanged: (_) => setState(() {}),
+          filesHint: walletFileHint,
+          onImport: _importFile,
+          onScan: _scan,
         ),
         if (_error != null) ...[
           const SizedBox(height: GerfautSpacing.sm),
@@ -445,45 +420,11 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
           // refusal in the text colour with its glyph, said aloud.
           InputError(_error!),
         ],
-        const SizedBox(height: GerfautSpacing.sm),
+        const SizedBox(height: GerfautSpacing.gutter),
         Text(
           'Gerfaut is watch-only: anything containing a private key or a '
           'seed phrase is refused and never stored.',
           style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-        ),
-        const SizedBox(height: GerfautSpacing.md),
-        // Two other ways in, side by side: equal choices, so neither
-        // takes the blue Continue holds.
-        Wrap(
-          spacing: GerfautSpacing.sm,
-          runSpacing: GerfautSpacing.sm,
-          children: [
-            // The line below is the button's hint, read with it.
-            MergeSemantics(
-              child: Semantics(
-                hint: walletFileHint,
-                child: SecondaryButton(
-                  label: 'Import a file',
-                  icon: LucideIcons.fileUp,
-                  onPressed: _importFile,
-                ),
-              ),
-            ),
-            SecondaryButton(
-              label: 'Scan a QR code',
-              icon: LucideIcons.scanLine,
-              onPressed: _scan,
-            ),
-          ],
-        ),
-        const SizedBox(height: GerfautSpacing.sm),
-        // Said before the picker opens, in sight: a tooltip would wait
-        // for a long press nobody thinks of.
-        ExcludeSemantics(
-          child: Text(
-            walletFileHint,
-            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-          ),
         ),
       ],
     );
@@ -509,49 +450,56 @@ class _AddWalletScreenState extends ConsumerState<AddWalletScreen> {
         ],
       ),
       children: [
+        // What it was read as, and on the band what to compare with the
+        // wallet it comes from.
         Container(
-          padding: const EdgeInsets.all(GerfautSpacing.md),
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(GerfautRadius.lg),
-            border: Border.all(color: tokens.border),
-          ),
+          decoration: SectionCard.frame(tokens),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text.rich(
-                TextSpan(
-                  text: 'Recognized as ',
-                  style: tokens.bodySmall,
-                  children: [
-                    TextSpan(
-                      text: parsed.kind.label,
-                      style: tokens.bodySmall.copyWith(
-                        fontWeight: FontWeight.w500,
-                        fontVariations: const [FontVariation('wght', 500)],
+              Padding(
+                padding: const EdgeInsets.all(GerfautSpacing.md),
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Recognized as ',
+                    style: tokens.body.copyWith(color: tokens.textMuted),
+                    children: [
+                      TextSpan(
+                        text: parsed.kind.label,
+                        style: tokens.body.copyWith(
+                          fontWeight: FontWeight.w500,
+                          fontVariations: const [FontVariation('wght', 500)],
+                        ),
                       ),
-                    ),
-                    if (payload is DescriptorsPayload)
-                      TextSpan(text: ' · ${payload.script.label}'),
-                  ],
+                      if (payload is DescriptorsPayload)
+                        TextSpan(text: ' · ${payload.script.label}'),
+                    ],
+                  ),
                 ),
               ),
-              if (payload is AddressPayload) ...[
-                const SizedBox(height: GerfautSpacing.xs),
-                Text(
-                  payload.address,
-                  style: tokens.data.copyWith(color: tokens.textMuted),
+              if (payload is AddressPayload)
+                Strip(
+                  place: StripPlace.foot,
+                  child: GroupedAddress(payload.address, style: tokens.data),
+                )
+              else if (parsed.previewAddress != null)
+                Strip(
+                  place: StripPlace.foot,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'First address',
+                        style: tokens.label.copyWith(color: tokens.textMuted),
+                      ),
+                      const SizedBox(height: 2),
+                      GroupedAddress(
+                        parsed.previewAddress!,
+                        style: tokens.data,
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-              if (parsed.previewAddress != null) ...[
-                const SizedBox(height: GerfautSpacing.sm),
-                Text(
-                  'First address',
-                  style: tokens.label.copyWith(color: tokens.textMuted),
-                ),
-                const SizedBox(height: 2),
-                SelectableText(parsed.previewAddress!, style: tokens.data),
-              ],
             ],
           ),
         ),

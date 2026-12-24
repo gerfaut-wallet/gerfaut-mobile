@@ -14,6 +14,7 @@ import '../../widgets/icon_chip.dart';
 import '../../widgets/load_failure.dart';
 import '../../widgets/motion.dart';
 import '../../widgets/notice.dart';
+import '../../widgets/page_edges.dart';
 import '../../widgets/reorder.dart';
 import '../../widgets/section_card.dart';
 import '../../widgets/setting_switch.dart';
@@ -251,17 +252,12 @@ class _WalletsSectionState extends ConsumerState<WalletsSection> {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          // The page margin, and the same room under the card as the
+          // The page margins, and the same room under the card as the
           // other section pages leave.
-          padding: const EdgeInsets.fromLTRB(
-            GerfautSpacing.md,
-            GerfautSpacing.md,
-            GerfautSpacing.md,
-            GerfautSpacing.md + GerfautSpacing.lg,
-          ),
+          padding:
+              pageInsets(context) +
+              const EdgeInsets.only(bottom: GerfautSpacing.lg),
           sliver: SliverSectionCard(
-            icon: LucideIcons.wallet,
-            title: 'Wallets',
             slivers: [
               SliverToBoxAdapter(child: _gapLimit(tokens)),
               if (shown.isEmpty)
@@ -489,7 +485,7 @@ class _LivePinsState extends ConsumerState<_LivePins> {
       margin: const EdgeInsets.only(top: GerfautSpacing.sm),
       padding: const EdgeInsets.only(top: GerfautSpacing.xs),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: tokens.border)),
+        border: Border(top: BorderSide(color: tokens.rule)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -627,7 +623,7 @@ class _WalletRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(
-            color: Color.lerp(tokens.border, Colors.transparent, rise)!,
+            color: Color.lerp(tokens.rule, Colors.transparent, rise)!,
           ),
         ),
       ),
@@ -773,9 +769,18 @@ class _WalletRow extends StatelessWidget {
               ReorderableDragStartListener(
                 index: index,
                 child: ExcludeSemantics(
-                  child: SizedBox.square(
-                    dimension: GerfautTouch.target,
-                    child: Center(
+                  // On the axis of the chip and at the edge of the bar
+                  // below; the rest of the square is room for the thumb.
+                  child: Container(
+                    width: GerfautTouch.target,
+                    height: GerfautTouch.target,
+                    color: Colors.transparent,
+                    alignment: Alignment.topRight,
+                    padding: const EdgeInsets.only(top: 8),
+                    // The dots stop short of their box: moved out by that
+                    // much, they stand on the edge.
+                    child: Transform.translate(
+                      offset: const Offset(6, 0),
                       child: Icon(
                         LucideIcons.gripVertical,
                         size: 20,
@@ -820,20 +825,16 @@ class _WalletRow extends StatelessWidget {
           ),
         ] else if (!renaming) ...[
           const SizedBox(height: GerfautSpacing.xs),
-          // Two to a line, each at least half the row: four words of
-          // four lengths left to flow made a ragged block with the
-          // last one alone under the others. A label that needs more
-          // than its half takes it, and the next one goes under.
           // Secondary, all four: the list repeats them on every row,
           // and in blue it would become a wall of buttons.
-          _ActionGrid(
-            children: [
-              SecondaryButton(
+          RowActions(
+            actions: [
+              RowAction(
                 label: 'Rename',
                 icon: LucideIcons.pencil,
                 onPressed: busy ? null : onRenameStart,
               ),
-              SecondaryButton(
+              RowAction(
                 label: 'Icon',
                 icon: LucideIcons.shapes,
                 onPressed: busy ? null : onPickIcon,
@@ -843,15 +844,15 @@ class _WalletRow extends StatelessWidget {
               // or a descriptor also used by another wallet that went
               // further — only turn up by scanning again from the first
               // address.
-              SecondaryButton(
-                label: rescanning ? 'Rescanning…' : 'Rescan',
+              RowAction(
+                label: 'Rescan',
+                busyLabel: rescanning ? 'Rescanning…' : null,
                 icon: LucideIcons.scanSearch,
-                busy: rescanning,
                 onPressed: busy ? null : onRescan,
               ),
               // It only opens the confirmation: neutral, the red
               // waits for the yes.
-              SecondaryButton(
+              RowAction(
                 label: 'Remove',
                 icon: LucideIcons.trash2,
                 onPressed: busy ? null : onRemoveStart,
@@ -860,34 +861,6 @@ class _WalletRow extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-/// The actions of a row, two to a line.
-class _ActionGrid extends StatelessWidget {
-  const _ActionGrid({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final half = ((constraints.maxWidth - GerfautSpacing.sm) / 2)
-            .floorToDouble();
-        return Wrap(
-          spacing: GerfautSpacing.sm,
-          runSpacing: GerfautSpacing.sm,
-          children: [
-            for (final child in children)
-              ConstrainedBox(
-                constraints: BoxConstraints(minWidth: half),
-                child: child,
-              ),
-          ],
-        );
-      },
     );
   }
 }

@@ -16,13 +16,15 @@ import '../widgets/list_row.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart' show FirstLine;
 import '../widgets/status_pill.dart';
+import '../widgets/word_glyph.dart';
 
 // The rows of a wallet's Transactions and UTXOs tabs. On both, the state
 // glyph sits at a fixed place measured from the row's leading edge,
 // never beside a figure whose width moves, so the glyphs of a whole list
 // fall on one vertical line.
 
-/// The state glyph's own box: the 14 dp glyph centred in 16.
+/// The state glyph's own box: the 14 dp glyph centred in 16, both
+/// growing with the words beside them.
 const double _glyphBox = 16;
 
 /// Between the glyph and the date: 6 rather than 8, so that the glyph,
@@ -71,6 +73,22 @@ Widget _capped(BoxConstraints line, Widget amount, {double keep = 0}) =>
       ),
     );
 
+/// What a row says over its amount, for a text so large that the two no
+/// longer share a line: beside each other, one of them would shrink back
+/// to the size the reader asked to leave.
+Widget _stacked(Widget says, Widget amount) => Column(
+  crossAxisAlignment: CrossAxisAlignment.start,
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    says,
+    FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: amount,
+    ),
+  ],
+);
+
 /// The state glyph in its fixed box.
 class _Glyph extends StatelessWidget {
   const _Glyph({required this.status, required this.confirmations});
@@ -80,7 +98,7 @@ class _Glyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: _glyphBox,
+    dimension: WordGlyph.sizeAt(context, _glyphBox),
     child: Center(
       child: StatusGlyph(status: status, confirmations: confirmations),
     ),
@@ -94,11 +112,15 @@ class TxRow extends ConsumerWidget {
     required this.tx,
     required this.network,
     required this.onOpen,
+    this.underMonth = false,
   });
 
   final TxSummary tx;
   final Network network;
   final VoidCallback onOpen;
+
+  /// The band over the row names the month and its year.
+  final bool underMonth;
 
   /// The separator's indent: just past the chip, under the glyph, so no
   /// rule runs from edge to edge.
@@ -107,14 +129,14 @@ class TxRow extends ConsumerWidget {
 
   /// Everything on the line but the date and the amount, then the date's
   /// floor: what the amount must leave.
-  static const double _keep =
+  static double _keepOf(BuildContext context) =>
       IconChip.side +
       GerfautSpacing.sm +
-      _glyphBox +
+      WordGlyph.sizeAt(context, _glyphBox) +
       _glyphGap +
       GerfautSpacing.sm +
       _chevronGap +
-      ListRowChevron.size +
+      WordGlyph.sizeAt(context, ListRowChevron.size) +
       _dateFloor;
 
   @override
@@ -130,6 +152,17 @@ class TxRow extends ConsumerWidget {
       // Until it is mined, its txid is what tells it from another.
       timestamp != null ? formatTimestamp(timestamp) : spokenTxid(tx.txid),
     ].join(', ');
+    final large = largeText(context);
+    // Right after the chip, whose width is fixed: the glyph never moves
+    // with the date or the amount.
+    final glyph = _Glyph(status: tx.status, confirmations: tx.confirmations);
+    final when = _TxWhen(tx: tx, yearSaid: large && underMonth);
+    final amount = ListAmount(
+      sats: tx.netSats,
+      network: network,
+      pending: pending,
+      atStart: large,
+    );
     return ListRow(
       label: sentence,
       onTap: onOpen,
@@ -148,17 +181,24 @@ class TxRow extends ConsumerWidget {
                   : tokens.surfaceSunken,
             ),
             const SizedBox(width: GerfautSpacing.sm),
-            // Right after the chip, whose width is fixed: the glyph never
-            // moves with the date or the amount.
-            _Glyph(status: tx.status, confirmations: tx.confirmations),
-            const SizedBox(width: _glyphGap),
-            Expanded(child: _TxWhen(tx: tx)),
-            const SizedBox(width: GerfautSpacing.sm),
-            _capped(
-              line,
-              ListAmount(sats: tx.netSats, network: network, pending: pending),
-              keep: _keep,
-            ),
+            if (large)
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FirstLine(style: tokens.figureOf(size: 13), child: glyph),
+                    const SizedBox(width: _glyphGap),
+                    Expanded(child: _stacked(when, amount)),
+                  ],
+                ),
+              )
+            else ...[
+              glyph,
+              const SizedBox(width: _glyphGap),
+              Expanded(child: when),
+              const SizedBox(width: GerfautSpacing.sm),
+              _capped(line, amount, keep: _keepOf(context)),
+            ],
             const SizedBox(width: _chevronGap),
             const ListRowChevron(),
           ],
@@ -168,15 +208,18 @@ class TxRow extends ConsumerWidget {
   }
 }
 
-/// What names a transaction in its row: when it was mined, or its txid
-/// until it is. Neither is ever cut at the end. A date too long for the
-/// row — a narrow phone, a large text size — puts its hour on a second
-/// line, and a txid drops characters from its middle. Past that, what
-/// is left scales down.
+/// What names a transaction in its row: when it was mined, or, until it
+/// is, that it waits and its txid. Neither is ever cut at the end. A date
+/// too long for the row — a narrow phone, a large text size — leaves out
+/// a year said above it, or puts its hour on a second line, and a txid
+/// drops characters from its middle. Past that, what is left scales down.
 class _TxWhen extends StatelessWidget {
-  const _TxWhen({required this.tx});
+  const _TxWhen({required this.tx, this.yearSaid = false});
 
   final TxSummary tx;
+
+  /// The band over the rows gives the year.
+  final bool yearSaid;
 
   @override
   Widget build(BuildContext context) {
@@ -186,29 +229,51 @@ class _TxWhen extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (timestamp == null) {
-          final style = tokens.data.copyWith(color: tokens.textMuted);
+          // Set as close as the figures of the other rows: the word and
+          // the txid then share a row's 48 dp.
+          final style = tokens.data.copyWith(
+            color: tokens.textMuted,
+            height: 1.4,
+          );
           return FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              fitMiddle(
-                tx.txid,
-                constraints.maxWidth,
-                style,
-                scaler,
-                head: 8,
-                tail: 8,
-              ),
-              style: style,
-              maxLines: 1,
-              softWrap: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Pending',
+                  style: tokens.label.copyWith(color: tokens.pending),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+                Text(
+                  fitMiddle(
+                    tx.txid,
+                    constraints.maxWidth,
+                    style,
+                    scaler,
+                    head: 8,
+                    tail: 8,
+                  ),
+                  style: style,
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+              ],
             ),
           );
         }
         final style = tokens.figureOf(size: 13);
-        final whole = formatTimestamp(timestamp);
-        if (fitsLine(whole, constraints.maxWidth, style, scaler)) {
-          return Text(whole, style: style, maxLines: 1, softWrap: false);
+        for (final line in [
+          formatTimestamp(timestamp),
+          if (yearSaid)
+            '${formatDayMonth(timestamp)}, ${formatClock(timestamp)}',
+        ]) {
+          if (fitsLine(line, constraints.maxWidth, style, scaler)) {
+            return Text(line, style: style, maxLines: 1, softWrap: false);
+          }
         }
         return FittedBox(
           fit: BoxFit.scaleDown,
@@ -302,6 +367,31 @@ class UtxoRow extends ConsumerWidget {
         overflow: TextOverflow.fade,
       );
     }
+    final large = largeText(context);
+    final says = delay == null && !utxo.reused
+        ? name
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              name,
+              if (delay != null)
+                _CoinDelayLine(delay: delay, style: tokens.bodySmall),
+              if (utxo.reused) ...[
+                const SizedBox(height: GerfautSpacing.xs),
+                const ReusedMark(),
+              ],
+            ],
+          );
+    final glyph = _Glyph(
+      status: utxo.status,
+      confirmations: utxo.confirmations,
+    );
+    final amount = StackedAmount(
+      sats: utxo.valueSats,
+      network: network,
+      atStart: large,
+    );
     return ListRow(
       label: sentence,
       onTap: () => showGerfautSheet<void>(
@@ -318,30 +408,24 @@ class UtxoRow extends ConsumerWidget {
       child: LayoutBuilder(
         builder: (context, line) => Row(
           children: [
-            _Glyph(status: utxo.status, confirmations: utxo.confirmations),
-            const SizedBox(width: GerfautSpacing.sm),
-            Expanded(
-              child: delay == null && !utxo.reused
-                  ? name
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        name,
-                        if (delay != null)
-                          _CoinDelayLine(delay: delay, style: tokens.bodySmall),
-                        if (utxo.reused) ...[
-                          const SizedBox(height: GerfautSpacing.xs),
-                          const ReusedMark(),
-                        ],
-                      ],
-                    ),
-            ),
-            const SizedBox(width: GerfautSpacing.sm),
-            _capped(
-              line,
-              StackedAmount(sats: utxo.valueSats, network: network),
-            ),
+            if (large)
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FirstLine(style: tokens.data, child: glyph),
+                    const SizedBox(width: GerfautSpacing.sm),
+                    Expanded(child: _stacked(says, amount)),
+                  ],
+                ),
+              )
+            else ...[
+              glyph,
+              const SizedBox(width: GerfautSpacing.sm),
+              Expanded(child: says),
+              const SizedBox(width: GerfautSpacing.sm),
+              _capped(line, amount),
+            ],
             const SizedBox(width: _chevronGap),
             const ListRowChevron(),
           ],
@@ -386,7 +470,7 @@ class _CoinDelayLine extends StatelessWidget {
       children: [
         FirstLine(
           style: ink,
-          child: Icon(
+          child: WordGlyph(
             delay.open ? LucideIcons.check : LucideIcons.clock,
             size: 14,
             color: color,

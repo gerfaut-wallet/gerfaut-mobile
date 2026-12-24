@@ -81,9 +81,30 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     final automatic = updates.automatic;
     final torDown = updates.status.torUnavailable;
     final beta = isBetaVersion(appVersion);
-    return SectionCard(
-      icon: LucideIcons.info,
-      title: 'About',
+    // A Wrap for every pair of buttons: at a large text size the two
+    // stack instead of running past the card.
+    final version = SectionCard.untitled(
+      // The diagnostics stay after the beta.
+      foot: Wrap(
+        spacing: GerfautSpacing.sm,
+        runSpacing: GerfautSpacing.sm,
+        children: [
+          if (beta)
+            PrimaryButton(
+              label: 'Report a problem',
+              icon: LucideIcons.messageSquareWarning,
+              onPressed: () => launchUrl(
+                Uri.parse(issuesPageUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+            ),
+          SecondaryButton(
+            label: 'Copy diagnostics',
+            icon: LucideIcons.clipboardList,
+            onPressed: () => showDiagnostics(context),
+          ),
+        ],
+      ),
       children: [
         Wrap(
           spacing: GerfautSpacing.sm,
@@ -111,33 +132,13 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ],
-        const SizedBox(height: GerfautSpacing.sm),
-        // A Wrap: at a large text size the two buttons stack instead of
-        // running past the card. The diagnostics stay after the beta.
-        Wrap(
-          spacing: GerfautSpacing.sm,
-          runSpacing: GerfautSpacing.sm,
-          children: [
-            if (beta)
-              PrimaryButton(
-                label: 'Report a problem',
-                icon: LucideIcons.messageSquareWarning,
-                onPressed: () => launchUrl(
-                  Uri.parse(issuesPageUrl),
-                  mode: LaunchMode.externalApplication,
-                ),
-              ),
-            SecondaryButton(
-              label: 'Copy diagnostics',
-              icon: LucideIcons.clipboardList,
-              onPressed: () => showDiagnostics(context),
-            ),
-          ],
-        ),
-        ..._updateRows(tokens, result, newer, automatic, torDown),
-        const SizedBox(height: GerfautSpacing.sm),
-        // A Wrap: at a large text size the two buttons stack instead of
-        // running past the card.
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        version,
+        _updates(tokens, result, newer, automatic, torDown),
         Wrap(
           spacing: GerfautSpacing.sm,
           runSpacing: GerfautSpacing.sm,
@@ -168,17 +169,17 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
     );
   }
 
-  /// The release check: what it found, the button, the automatic
-  /// switch. Only where Gerfaut asks the site for its releases.
-  List<Widget> _updateRows(
+  /// The release check: the automatic switch, then on the foot the
+  /// button and what it found. Only where Gerfaut asks the site for its
+  /// releases.
+  Widget _updates(
     GerfautTokens tokens,
     UpdateStatus? result,
     String? newer,
     bool automatic,
     bool torDown,
   ) {
-    return [
-      const SizedBox(height: GerfautSpacing.md),
+    final found = [
       if (_updateFailed)
         Padding(
           padding: const EdgeInsets.only(bottom: GerfautSpacing.sm),
@@ -208,8 +209,6 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ),
-      // A Wrap: at a large text size the two buttons stack instead of
-      // running past the card.
       Wrap(
         spacing: GerfautSpacing.sm,
         runSpacing: GerfautSpacing.sm,
@@ -240,19 +239,28 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             ),
         ],
       ),
-      const SizedBox(height: GerfautSpacing.md),
-      SettingSwitch(
-        title: 'Check automatically',
-        // Worded as on the desktop; the disguise is the phone's alone.
-        hint:
-            'Asks gerfaut-wallet.com for the latest version at most once '
-            'a day while Gerfaut is unlocked, and downloads nothing. '
-            'With a server reached through Tor it goes through Tor or not '
-            'at all, and '
-            'never while the app is disguised.',
-        value: automatic,
-        onChanged: (on) => ref.read(updateProvider.notifier).setAutomatic(on),
-      ),
     ];
+    return SectionCard(
+      icon: LucideIcons.refreshCw,
+      title: 'Updates',
+      foot: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: found,
+      ),
+      children: [
+        SettingSwitch(
+          title: 'Check automatically',
+          // Worded as on the desktop; the disguise is the phone's alone.
+          hint:
+              'Asks gerfaut-wallet.com for the latest version at most once '
+              'a day while Gerfaut is unlocked, and downloads nothing. '
+              'With a server reached through Tor it goes through Tor or not '
+              'at all, and '
+              'never while the app is disguised.',
+          value: automatic,
+          onChanged: (on) => ref.read(updateProvider.notifier).setAutomatic(on),
+        ),
+      ],
+    );
   }
 }

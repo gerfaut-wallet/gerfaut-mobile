@@ -375,7 +375,7 @@ void main() {
       final liana = _snapshot(lianaPolicyJson());
       expect(
         describeCondition(liana.branches[1].condition, liana).text,
-        'Key B and a coin having waited 52 560 blocks',
+        'Key B and a wait of 52 560 blocks',
       );
 
       final one = _snapshot(oneOfThreePolicyJson());
@@ -406,7 +406,7 @@ void main() {
       expect(line.text, 'Any of:');
       expect(line.children.map((c) => c.text), [
         'Key A',
-        'Key B and a coin having waited 144 blocks',
+        'Key B and a wait of 144 blocks',
       ]);
     });
   });
@@ -658,10 +658,7 @@ void main() {
         find.text('52 560 blocks after the coin arrives ≈ 1 year'),
         findsOneWidget,
       );
-      expect(
-        find.text('Key B and a coin having waited 52 560 blocks'),
-        findsOneWidget,
-      );
+      expect(find.text('Key B and a wait of 52 560 blocks'), findsOneWidget);
       // The countdown carries its estimated day and its progress bar.
       expect(find.textContaining('Around '), findsOneWidget);
       expect(find.byType(LockProgress), findsOneWidget);

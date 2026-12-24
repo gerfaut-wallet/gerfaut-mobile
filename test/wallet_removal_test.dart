@@ -38,6 +38,9 @@ class _Screen implements NotificationService {
   Future<void> cancelAll() async => up.clear();
 
   @override
+  Future<void> cancelAmounts() async {}
+
+  @override
   Future<bool> deliverable() async => true;
 
   @override

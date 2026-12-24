@@ -274,6 +274,15 @@ class GerfautTokens extends ThemeExtension<GerfautTokens> {
   /// The same under a pointer that only hovers, half as strong.
   Color get hovered => pressed.withValues(alpha: 0.25);
 
+  /// The ruled band at the foot of a card and over a group of rows:
+  /// halfway between the sunken surface and the card, so it reads as a
+  /// part of the card and a chip still shows on it.
+  Color get strip => Color.lerp(surfaceSunken, surface, 0.5)!;
+
+  /// The hairline inside a card, between its rows and over its foot:
+  /// the border at 60 %, so the frame stays the stronger line.
+  Color get rule => border.withValues(alpha: 0.6);
+
   /// What a modal dims the page with.
   Color get scrim => shadowOverlay.color.withValues(alpha: 0.4);
 

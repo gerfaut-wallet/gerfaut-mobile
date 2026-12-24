@@ -450,9 +450,9 @@ void main() {
 
     expect(find.text('Descriptor wallet'), findsOneWidget);
     expect(find.text('Single address'), findsOneWidget);
-    // The section header and the first row wear the generic wallet;
-    // the second row wears the glyph its owner picked.
-    expect(find.byIcon(LucideIcons.wallet), findsNWidgets(2));
+    // The first row wears the generic wallet, the second the glyph its
+    // owner picked. The card has no title of its own: the bar says it.
+    expect(find.byIcon(LucideIcons.wallet), findsOneWidget);
     expect(find.byIcon(LucideIcons.mapPin), findsOneWidget);
   });
 
@@ -2619,6 +2619,27 @@ void main() {
           expectHintWhole(tester, '50002', at);
         });
 
+        testWidgets('the networks, $at', (tester) async {
+          tester.view.physicalSize = Size(width, 3600);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearAllTestValues);
+          await tester.pumpWidget(
+            settingsApp(FakeBridge(), section: SettingsSection.network),
+          );
+          await tester.pumpAndSettle();
+
+          // Two to a line; one, in a text so large that their names would
+          // break inside.
+          Offset networkAt(String name) => tester.getTopLeft(find.text(name));
+          expect(
+            networkAt('Signet').dy > networkAt('Mainnet').dy,
+            scale > 1.3,
+            reason: at,
+          );
+        });
+
         testWidgets('the gap limit, $at', (tester) async {
           tester.view.physicalSize = Size(width, 3600);
           tester.view.devicePixelRatio = 1;
@@ -3921,6 +3942,35 @@ void main() {
         gapLimit: 25,
       ),
     );
+
+    testWidgets('says where each stands to the end in large text', (
+      tester,
+    ) async {
+      // The test font is as wide as it is tall: the room these letters ask
+      // for is that of a small phone with the app's own.
+      tester.view.physicalSize = const Size(680, 1600);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await tester.pumpWidget(settingsApp(bridge()));
+      await tester.pumpAndSettle();
+
+      for (final summary in [
+        'BTC · no fiat · Light theme',
+        'Mainnet · Public API',
+        '1 wallet · gap limit 25',
+        'Export or restore the wallet list',
+      ]) {
+        expect(
+          tester
+              .renderObject<RenderParagraph>(find.text(summary))
+              .didExceedMaxLines,
+          isFalse,
+          reason: summary,
+        );
+      }
+    });
 
     testWidgets('names seven sections and says where each stands', (
       tester,

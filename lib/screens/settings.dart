@@ -19,7 +19,10 @@ import 'settings/security_section.dart';
 import 'settings/timelock_alerts_card.dart';
 import 'settings/wallets_section.dart';
 import 'settings/widgets_section.dart';
+import '../widgets/fitted_text.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/word_glyph.dart';
 
 /// The seven sections of the settings, in the order the root lists
 /// them. The same names as the desktop app, so a setting found on one
@@ -84,9 +87,11 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: GerfautAppBar.text('Settings'),
       body: SafeArea(
+        // The page runs on behind the system's bar.
+        bottom: false,
         child: ReadableWidth(
           child: ListView(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
+            padding: pageInsets(context),
             children: [
               // The rows' ripple is drawn on a Material over the box: on
               // the page under it, the box's fill would hide it.
@@ -104,11 +109,7 @@ class SettingsScreen extends ConsumerWidget {
                       for (final (index, section)
                           in SettingsSection.values.indexed) ...[
                         if (index > 0)
-                          Divider(
-                            height: 1,
-                            thickness: 1,
-                            color: tokens.border,
-                          ),
+                          Divider(height: 1, thickness: 1, color: tokens.rule),
                         _SectionRow(
                           section: section,
                           summary: _summary(ref, section),
@@ -219,10 +220,14 @@ class SettingsSectionScreen extends ConsumerWidget {
     return Scaffold(
       appBar: GerfautAppBar.text(section.title),
       body: SafeArea(
+        // The page runs on behind the system's bar.
+        bottom: false,
         child: ReadableWidth(
           child: switch (section) {
-            SettingsSection.general => _cards(const [GeneralSection()]),
-            SettingsSection.network => _cards([
+            SettingsSection.general => _cards(context, const [
+              GeneralSection(),
+            ]),
+            SettingsSection.network => _cards(context, [
               // A test seam of the section; this screen only forwards
               // its own, which is null outside a test.
               // ignore: invalid_use_of_visible_for_testing_member
@@ -232,14 +237,16 @@ class SettingsSectionScreen extends ConsumerWidget {
             // the page to reach a row out of sight: this section is its
             // own scroll view, with the rows as a sliver of it.
             SettingsSection.wallets => const WalletsSection(),
-            SettingsSection.security => _cards(const [SecuritySection()]),
-            SettingsSection.notifications => _cards(const [
+            SettingsSection.security => _cards(context, const [
+              SecuritySection(),
+            ]),
+            SettingsSection.notifications => _cards(context, const [
               NotificationsSection(),
               TimelockAlertsCard(),
               WidgetsSection(),
             ]),
-            SettingsSection.backup => _cards(const [BackupSection()]),
-            SettingsSection.about => _cards(const [AboutSection()]),
+            SettingsSection.backup => _cards(context, const [BackupSection()]),
+            SettingsSection.about => _cards(context, const [AboutSection()]),
           },
         ),
       ),
@@ -247,9 +254,9 @@ class SettingsSectionScreen extends ConsumerWidget {
   }
 
   /// The section's cards, one under the other, on a page that scrolls.
-  static Widget _cards(List<Widget> cards) {
+  static Widget _cards(BuildContext context, List<Widget> cards) {
     return ListView(
-      padding: const EdgeInsets.all(GerfautSpacing.md),
+      padding: pageInsets(context),
       children: [
         ...cards,
         const SizedBox(height: GerfautSpacing.lg),
@@ -286,7 +293,7 @@ class _SectionRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(section.icon, size: 20, color: tokens.textMuted),
+              WordGlyph(section.icon, size: 20, color: tokens.textMuted),
               const SizedBox(width: GerfautSpacing.sm + GerfautSpacing.xs),
               Expanded(
                 child: Column(
@@ -302,7 +309,7 @@ class _SectionRow extends StatelessWidget {
                     if (summary != null)
                       Text(
                         summary!,
-                        maxLines: 1,
+                        maxLines: largeText(context) ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: tokens.bodySmall.copyWith(
                           color: tokens.textMuted,
@@ -314,7 +321,11 @@ class _SectionRow extends StatelessWidget {
               const SizedBox(width: GerfautSpacing.sm),
               // Visible at rest: a row that opens has to read as one
               // before anyone touches it.
-              Icon(LucideIcons.chevronRight, size: 16, color: tokens.textMuted),
+              WordGlyph(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: tokens.textMuted,
+              ),
             ],
           ),
         ),

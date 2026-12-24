@@ -44,6 +44,8 @@ class _RecordingNotifications implements NotificationService {
   @override
   Future<void> cancelForWallet(String walletId) async {}
   @override
+  Future<void> cancelAmounts() async {}
+  @override
   Future<void> cancelAll() async {
     if (refuseClear) throw MissingPluginException();
     cleared++;

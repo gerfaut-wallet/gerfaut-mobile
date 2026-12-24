@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/backup_restore.dart';
+import 'package:gerfaut/screens/home.dart';
 import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/screens/calculator.dart';
 import 'package:gerfaut/screens/wallet_home.dart';
@@ -18,6 +20,7 @@ import 'package:gerfaut/src/vault_key.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/amounts.dart';
+import 'package:gerfaut/widgets/app_bar.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
 import 'package:gerfaut/widgets/brand.dart';
 import 'package:gerfaut/widgets/buttons.dart';
@@ -60,10 +63,10 @@ FakeBridge returning({List<WalletMeta> wallets = const []}) {
   );
 }
 
-/// What [finder] finds on the wallet cards alone: the row of the total
-/// above them shows a figure too, and a dash before any sync.
+/// What [finder] finds on the wallets' own rows alone: the total above
+/// them shows a figure too, and a dash before any sync.
 Finder inCards(Finder finder) =>
-    find.descendant(of: find.byType(ReorderableListView), matching: finder);
+    find.descendant(of: find.byType(WalletRow), matching: finder);
 
 /// Drags whatever sits at [from] down by [by], after holding it for
 /// [hold]: the home cards lift on a long press, the settings handles at
@@ -377,6 +380,21 @@ void main() {
     });
   });
 
+  testWidgets('an empty network is not greeted as an empty vault', (
+    tester,
+  ) async {
+    // The wallets are on another network than the one on screen.
+    await tester.pumpWidget(
+      app(returning(wallets: [makeMeta(network: Network.signet)])),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No wallets watched yet'), findsOneWidget);
+    expect(find.text('No wallets yet'), findsNothing);
+    expect(find.byType(GerfautLockup), findsNothing);
+    expect(find.text('Add a wallet'), findsOneWidget);
+  });
+
   testWidgets('empty state shows the guidance and its single action', (
     tester,
   ) async {
@@ -388,6 +406,48 @@ void main() {
     // The first screen anyone sees carries the whole logo, wordmark
     // included: it is the one place the app introduces itself.
     expect(find.byType(GerfautLockup), findsOneWidget);
+    // What can be pasted, named before the form asks for it.
+    for (final format in ['Descriptor', 'Extended public key', 'Address']) {
+      expect(find.text(format), findsOneWidget, reason: format);
+    }
+  });
+
+  testWidgets('a small phone with large text reaches the end of it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(app(returning()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.scrollUntilVisible(find.text('Address'), 80);
+    expect(find.text('Address').hitTestable(), findsOneWidget);
+    // The one action stays put under it.
+    expect(find.text('Add a wallet').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a wallet keeps its whole name in large text', (tester) async {
+    // The test font is as wide as it is tall: the room these letters ask
+    // for is that of a small phone with the app's own.
+    tester.view.physicalSize = const Size(480, 1200);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(
+      app(returning(wallets: [makeMeta(name: 'Recovery vault')])),
+    );
+    await tester.pumpAndSettle();
+
+    final name = inCards(find.text('Recovery vault'));
+    expect(
+      tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+      isFalse,
+    );
   });
 
   testWidgets('the header wears the falcon, not the word', (tester) async {
@@ -835,7 +895,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(await container.read(priceProvider.future), isNotNull);
     await tester.pumpAndSettle();
-    final known = tester.getSize(find.byType(BalanceAmount)).height;
+    final known = tester.getSize(inCards(find.byType(RowBalance))).height;
 
     // The card must not grow by a line when the figure lands: what is
     // under it would move, perhaps under a finger.
@@ -845,7 +905,7 @@ void main() {
     await tester.pump();
     expect(inCards(find.text('—')), findsOneWidget);
     expect(
-      tester.getSize(find.byType(BalanceAmount)).height,
+      tester.getSize(inCards(find.byType(RowBalance))).height,
       closeTo(known, 0.01),
     );
 
@@ -1110,11 +1170,15 @@ void main() {
 
     // Two glyphs in the bar: what is used on the way past, and the way
     // to everything else.
-    expect(find.byTooltip('Sync'), findsOneWidget);
-    expect(find.byTooltip('More'), findsOneWidget);
+    Finder inBar(String tooltip) => find.descendant(
+      of: find.byType(GerfautAppBar),
+      matching: find.byTooltip(tooltip),
+    );
+    expect(inBar('Sync'), findsOneWidget);
+    expect(inBar('More'), findsOneWidget);
     expect(find.byTooltip('Settings'), findsNothing);
     expect(find.byTooltip('Broadcast'), findsNothing);
-    expect(find.byTooltip('Hide balances'), findsNothing);
+    expect(inBar('Hide balances'), findsNothing);
 
     await openMenu(tester);
     const order = ['Hide balances', 'Broadcast', 'Settings'];
@@ -1172,9 +1236,10 @@ void main() {
     expect(findMasked(), findsWidgets);
     expect(bridge.preferences.masked, isTrue);
 
-    // The entry now offers the way back, under the other label.
+    // The entry now offers the way back, under the other label, and so
+    // does the button beside the total.
     await openMenu(tester);
-    expect(find.byIcon(LucideIcons.eye), findsOneWidget);
+    expect(find.byIcon(LucideIcons.eye), findsNWidgets(2));
     await tester.tap(find.text('Show balances'));
     await tester.pumpAndSettle();
 

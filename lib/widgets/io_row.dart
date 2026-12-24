@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/tokens.dart';
 
-/// The bordered row of one input or output: role chip, identity, amount.
-/// A row on a watched wallet carries a Glacier edge.
+/// The row of one input or output in its register: role chip, identity,
+/// amount. A row on a watched wallet carries a Glacier wash.
 ///
 /// The transaction detail and the preview before a broadcast show the
 /// same list, and draw it here so the two cannot drift.
@@ -34,14 +34,13 @@ class IoRow extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final scale = MediaQuery.textScalerOf(context).scale(1);
     return Container(
-      padding: const EdgeInsets.all(GerfautSpacing.sm),
-      decoration: BoxDecoration(
-        color: mine ? tokens.primary.withValues(alpha: 0.04) : tokens.surface,
-        borderRadius: BorderRadius.circular(GerfautRadius.md),
-        border: Border.all(
-          color: mine ? tokens.primary.withValues(alpha: 0.4) : tokens.border,
-        ),
+      padding: const EdgeInsets.fromLTRB(
+        GerfautSpacing.gutter,
+        GerfautSpacing.sm,
+        GerfautSpacing.md,
+        GerfautSpacing.sm,
       ),
+      color: mine ? tokens.primary.withValues(alpha: 0.06) : null,
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < stackUnder * scale) {

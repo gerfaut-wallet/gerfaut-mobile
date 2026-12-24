@@ -15,12 +15,17 @@ import '../widgets/address_chip.dart';
 import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/facts.dart';
+import '../widgets/graduation.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
+import '../widgets/section_card.dart';
+import '../widgets/strip.dart';
 import '../widgets/status_pill.dart';
 import '../widgets/toast.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
+import '../widgets/word_glyph.dart';
 
 /// What the descriptor says: who can spend, under which locks, and
 /// whether each path is open right now. One page per wallet, a tap
@@ -44,9 +49,11 @@ class PolicyScreen extends ConsumerWidget {
     return Scaffold(
       appBar: GerfautAppBar.text('Policy'),
       body: SafeArea(
+        // The page runs on behind the system's bar.
+        bottom: false,
         child: ReadableWidth(
           child: ListView(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
+            padding: pageInsets(context),
             children: [
               // The header carries the wallet's name: the bar says what the
               // page is, the body says whose policy it reads.
@@ -359,97 +366,138 @@ class _BranchCard extends StatelessWidget {
     final waiting = status.waiting;
 
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(GerfautSpacing.md),
-      decoration: BoxDecoration(
-        color: tokens.surface,
-        borderRadius: BorderRadius.circular(GerfautRadius.lg),
-        border: Border.all(color: tokens.border),
-      ),
+      decoration: SectionCard.frame(tokens),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FieldLabel(branch.label, tokens: tokens),
-          const SizedBox(height: GerfautSpacing.sm),
-          _ConditionText(
-            line: describeCondition(branch.condition, snapshot),
-            tokens: tokens,
-          ),
-          if (keys.isNotEmpty) ...[
-            const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
-            Wrap(
-              spacing: GerfautSpacing.sm,
-              runSpacing: GerfautSpacing.sm,
-              children: [for (final key in keys) _KeyPill(policyKey: key)],
-            ),
-          ],
-          if (branch.timelocks.isNotEmpty) ...[
-            const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
-            for (final lock in branch.timelocks)
-              Padding(
-                padding: const EdgeInsets.only(bottom: GerfautSpacing.xs),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FirstLine(
-                      style: tokens.bodySmall,
-                      child: Icon(
-                        LucideIcons.clock,
-                        size: 14,
-                        color: tokens.textMuted,
-                        semanticLabel: 'Timelock',
-                      ),
-                    ),
-                    const SizedBox(width: GerfautSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        describeTimelock(lock),
-                        style: tokens.bodySmall.copyWith(
-                          color: tokens.textMuted,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
-          _StatePill(status: status),
-          if (waiting != null) ...[
-            const SizedBox(height: GerfautSpacing.sm),
-            // Counted as locked by the pill, and a block from open.
-            Text(
-              waiting,
-              style: tokens.label.copyWith(color: tokens.textMuted),
-            ),
-          ],
-          if (nextCoin != null) ...[
-            const SizedBox(height: GerfautSpacing.sm),
-            // What the pill leaves out: how long the coin that opens
-            // first still waits, in blocks and in time.
-            Wrap(
-              spacing: GerfautSpacing.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
+          Padding(
+            padding: const EdgeInsets.all(GerfautSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FieldLabel('Next coin', tokens: tokens),
-                Text(
-                  nextCoin,
-                  style: tokens.bodySmall.copyWith(color: tokens.text),
+                FieldLabel(branch.label, tokens: tokens),
+                const SizedBox(height: GerfautSpacing.sm),
+                _ConditionText(
+                  line: describeCondition(branch.condition, snapshot),
+                  tokens: tokens,
                 ),
+                if (keys.isNotEmpty) ...[
+                  const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
+                  Wrap(
+                    spacing: GerfautSpacing.sm,
+                    runSpacing: GerfautSpacing.sm,
+                    children: [
+                      for (final key in keys) _KeyPill(policyKey: key),
+                    ],
+                  ),
+                ],
+                if (branch.timelocks.isNotEmpty) ...[
+                  const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
+                  for (final lock in branch.timelocks)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: GerfautSpacing.xs),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FirstLine(
+                            style: tokens.bodySmall,
+                            child: WordGlyph(
+                              LucideIcons.clock,
+                              size: 14,
+                              color: tokens.textMuted,
+                              semanticLabel: 'Timelock',
+                            ),
+                          ),
+                          const SizedBox(width: GerfautSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              describeTimelock(lock),
+                              style: tokens.bodySmall.copyWith(
+                                color: tokens.textMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ],
             ),
-          ],
-          if (date != null) ...[
-            const SizedBox(height: GerfautSpacing.sm),
-            Text(
-              'Around $date',
-              style: tokens.label.copyWith(color: tokens.textMuted),
+          ),
+          // What the path is worth today, apart from what it asks for.
+          Strip(
+            place: StripPlace.foot,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _StatePill(status: status),
+                if (waiting != null) ...[
+                  const SizedBox(height: GerfautSpacing.sm),
+                  // Counted as locked by the pill, and a block from open.
+                  Text(
+                    waiting,
+                    style: tokens.label.copyWith(color: tokens.textMuted),
+                  ),
+                ],
+                if (nextCoin != null) ...[
+                  const SizedBox(height: GerfautSpacing.sm),
+                  // What the pill leaves out: how long the coin that opens
+                  // first still waits, in blocks and in time.
+                  Wrap(
+                    spacing: GerfautSpacing.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FieldLabel('Next coin', tokens: tokens),
+                      Text(
+                        nextCoin,
+                        style: tokens.bodySmall.copyWith(color: tokens.text),
+                      ),
+                    ],
+                  ),
+                ],
+                if (progress != null) ...[
+                  const SizedBox(height: GerfautSpacing.sm),
+                  LockProgress(progress: progress),
+                ],
+                // The ruler ends on the day the path opens, so the date
+                // stands at its end and how far the wait has come at its
+                // start.
+                if (progress != null || date != null) ...[
+                  SizedBox(
+                    height: progress != null
+                        ? GerfautSpacing.xs
+                        : GerfautSpacing.sm,
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: GerfautSpacing.sm,
+                      children: [
+                        if (progress != null)
+                          // The ruler says it to a screen reader.
+                          ExcludeSemantics(
+                            child: Text(
+                              '${(progress * 100).round()}% of the wait',
+                              style: tokens.label.copyWith(
+                                color: tokens.textMuted,
+                              ),
+                            ),
+                          ),
+                        if (date != null)
+                          Text(
+                            'Around $date',
+                            style: tokens.label.copyWith(
+                              color: tokens.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ],
-          if (progress != null) ...[
-            const SizedBox(height: GerfautSpacing.sm),
-            LockProgress(progress: progress),
-          ],
+          ),
         ],
       ),
     );
@@ -572,9 +620,8 @@ class _StatePill extends StatelessWidget {
   }
 }
 
-/// How far along the nearest coin's wait is: a 4px track in the sunken
-/// surface, filled in the border colour. Neutrals only; the colour of
-/// the state is the pill's to give.
+/// How far along the nearest coin's wait is, on a graduated ruler.
+/// Neutrals only; the colour of the state is the pill's to give.
 class LockProgress extends StatelessWidget {
   const LockProgress({super.key, required this.progress});
 
@@ -583,25 +630,10 @@ class LockProgress extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final percent = (progress * 100).round();
     return Semantics(
       label: '$percent% of the wait is behind',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(GerfautRadius.full),
-        child: Container(
-          height: 4,
-          width: double.infinity,
-          color: tokens.surfaceSunken,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: progress.clamp(0.0, 1.0),
-              child: Container(color: tokens.border),
-            ),
-          ),
-        ),
-      ),
+      child: WaitRuler(progress: progress),
     );
   }
 }
@@ -622,61 +654,37 @@ class _KeysSection extends StatelessWidget {
       fontWeight: FontWeight.w500,
       fontVariations: const [FontVariation('wght', 500)],
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FieldLabel('Keys', tokens: tokens),
-        const SizedBox(height: GerfautSpacing.sm),
-        Container(
-          decoration: BoxDecoration(
-            color: tokens.surface,
-            borderRadius: BorderRadius.circular(GerfautRadius.lg),
-            border: Border.all(color: tokens.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, key) in keys.indexed) ...[
-                if (index > 0)
-                  Divider(
-                    height: 1,
-                    thickness: 1,
-                    color: tokens.border.withValues(alpha: 0.5),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: GerfautSpacing.md,
-                    vertical: GerfautSpacing.sm + GerfautSpacing.xs,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return Register(
+      head: FieldLabel('Keys', tokens: tokens),
+      rows: [
+        for (final key in keys)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: GerfautSpacing.md,
+              vertical: GerfautSpacing.sm + GerfautSpacing.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText.rich(
+                  TextSpan(
                     children: [
-                      SelectableText.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: key.label, style: name),
-                            if (key.fingerprint != null)
-                              TextSpan(
-                                text: '  ·  ${key.fingerprint}',
-                                style: mono,
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      SelectableText(
-                        key.originPath == null
-                            ? key.keyShort
-                            : '${key.originPath}  ·  ${key.keyShort}',
-                        style: tokens.data,
-                      ),
+                      TextSpan(text: key.label, style: name),
+                      if (key.fingerprint != null)
+                        TextSpan(text: '  ·  ${key.fingerprint}', style: mono),
                     ],
                   ),
                 ),
+                const SizedBox(height: 2),
+                SelectableText(
+                  key.originPath == null
+                      ? key.keyShort
+                      : '${key.originPath}  ·  ${key.keyShort}',
+                  style: tokens.data,
+                ),
               ],
-            ],
+            ),
           ),
-        ),
       ],
     );
   }
@@ -719,7 +727,7 @@ class _DescriptorSectionState extends State<_DescriptorSection> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
+                  WordGlyph(
                     _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
                     size: 14,
                     color: tokens.textMuted,

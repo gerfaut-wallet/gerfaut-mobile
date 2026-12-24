@@ -88,9 +88,7 @@ class NotificationsSection extends ConsumerWidget {
     final cadence = ref.watch(backgroundCheckProvider);
     final disguised = ref.watch(disguiseProvider).disguised;
 
-    return SectionCard(
-      icon: LucideIcons.bell,
-      title: 'Notifications',
+    return SectionCard.untitled(
       children: [
         // Disguised, nothing of the app's own is posted: a notification
         // is headed with its name. The switch reads off, as the

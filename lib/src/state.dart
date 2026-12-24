@@ -68,6 +68,14 @@ final walletsProvider = FutureProvider<List<WalletMeta>>((ref) async {
   return bridge.listWallets(settings.activeNetwork);
 });
 
+/// Whether no network has a wallet: what tells an empty vault from an
+/// empty network.
+final vaultEmptyProvider = FutureProvider<bool>((ref) async {
+  final bridge = ref.watch(bridgeProvider);
+  await ref.watch(walletsProvider.future);
+  return (await bridge.listWallets()).isEmpty;
+});
+
 /// What the wallets of the active network hold together, each coin
 /// once: read again whenever the list of wallets is, after every sync.
 final totalBalanceProvider = FutureProvider<TotalBalance>((ref) async {
@@ -463,9 +471,23 @@ class MaskedNotifier extends Notifier<bool> {
     // ref then waits for the rebuild.
     final unsaved = ref.read(maskUnsavedProvider.notifier);
     final preferences = ref.read(preferencesProvider.notifier);
+    final notifications = ref.read(notificationServiceProvider);
+    if (masked) unawaited(_withdraw(notifications));
     final shown = await preferences.show(PreferencesChange(masked: masked));
+    // Again once it is written: until then, a background check went on
+    // posting amounts.
+    if (masked) unawaited(_withdraw(notifications));
     if (shown == Shown.overtaken) return;
     unsaved.put(masked && shown == Shown.refused);
+  }
+
+  /// What was posted before still tells its amount in the shade.
+  static Future<void> _withdraw(NotificationService notifications) async {
+    try {
+      await notifications.cancelAmounts();
+    } catch (_) {
+      // The balances are hidden all the same; the shade is the user's.
+    }
   }
 }
 

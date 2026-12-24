@@ -473,7 +473,7 @@ class _OptionList<T> extends StatelessWidget {
         rows.add(
           Padding(
             padding: const EdgeInsets.symmetric(vertical: GerfautSpacing.xs),
-            child: Divider(height: 1, thickness: 1, color: tokens.border),
+            child: Divider(height: 1, thickness: 1, color: tokens.rule),
           ),
         );
       }

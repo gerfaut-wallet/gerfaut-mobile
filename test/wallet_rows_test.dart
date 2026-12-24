@@ -9,7 +9,9 @@ import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
+import 'package:gerfaut/widgets/graduation.dart';
 import 'package:gerfaut/widgets/status_pill.dart';
+import 'package:gerfaut/widgets/strip.dart';
 
 import 'core_policies.dart';
 import 'fakes.dart';
@@ -287,6 +289,18 @@ void main() {
     expect(find.text('In mempool'), findsOneWidget);
   });
 
+  testWidgets('a pending transaction is no taller than a settled one', (
+    tester,
+  ) async {
+    await _pump(tester, _bridge());
+    await _openTab(tester, 'Transactions');
+    final rows = find.byType(TxRow);
+    expect(rows, findsNWidgets(2));
+    for (final row in rows.evaluate()) {
+      expect(row.size!.height, GerfautTouch.target);
+    }
+  });
+
   testWidgets('a settled transaction keeps its word for a screen reader', (
     tester,
   ) async {
@@ -368,6 +382,110 @@ void main() {
       expect(find.byType(UtxoSheet), findsOneWidget);
     });
   }
+
+  // Beside the date, an amount at this size only fits scaled back down,
+  // which is what the reader asked to leave.
+  for (final tab in ['Transactions', 'UTXOs']) {
+    testWidgets('$tab: at 200% text the amount goes under, at its full size', (
+      tester,
+    ) async {
+      // The test font is as wide as it is tall: the room its figures ask
+      // for is that of a phone with the app's own.
+      tester.view.physicalSize = const Size(600 * 3, 1200 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pump(tester, _bridge(), textScale: 2);
+      await _openTab(tester, tab);
+      expect(tester.takeException(), isNull);
+
+      final over = tab == 'UTXOs'
+          ? find.textContaining('tb1q6')
+          : find.textContaining(formatDate(1755000000));
+      final amount = find.text(
+        tab == 'UTXOs' ? '0.00654321 BTC' : '+0.00123456 BTC',
+      );
+      expect(
+        tester.getTopLeft(amount.first).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(over).dy - 1),
+      );
+      expect(
+        tester.getRect(amount.first).height,
+        moreOrLessEquals(tester.getSize(amount.first).height, epsilon: 0.5),
+        reason: 'drawn at the size asked for',
+      );
+    });
+  }
+
+  // At this size, a scale of its own line and a date on two pushed the
+  // first amount off a small screen.
+  testWidgets('at 200% text a month band is a line, and a date under it too', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500 * 3, 1200 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final bridge = _bridge();
+    final shown = bridge.snapshots['w1']!;
+    int at(int month) =>
+        DateTime(2025, month, 14, 9, 30).millisecondsSinceEpoch ~/ 1000;
+    final (newer, older) = (at(12), at(11));
+    bridge.snapshots['w1'] = WalletSnapshot(
+      meta: shown.meta,
+      balance: shown.balance,
+      txs: [
+        for (final (txid, timestamp) in [('dd', newer), ('ee', older)])
+          TxSummary(
+            txid: txid * 32,
+            netSats: -5000,
+            feeSats: 200,
+            status: TxStatus.confirmed(height: 80, timestamp: timestamp),
+            confirmations: 20,
+          ),
+      ],
+      tipHeight: shown.tipHeight,
+      truncated: false,
+    );
+    await _pump(tester, bridge);
+    expect(find.byType(DayScale), findsNWidgets(2));
+
+    await _pump(tester, bridge, textScale: 2);
+    expect(find.byType(ListBand), findsNWidgets(2));
+    expect(find.byType(DayScale), findsNothing);
+    // The band gives the year.
+    expect(
+      find.text('${formatDayMonth(older)}, ${formatClock(older)}'),
+      findsOneWidget,
+    );
+    expect(find.text(formatDate(older)), findsNothing);
+  });
+
+  testWidgets('both tabs grow with the text, to the same size', (tester) async {
+    // Two halves of this line would hold the longer label at 1.1 times its
+    // size, in the test's wide font.
+    tester.view.physicalSize = const Size(500 * 3, 1200 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    double drawn(String label) => tester
+        .getRect(
+          find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+        )
+        .height;
+
+    await _pump(tester, _bridge());
+    final (transactions, utxos) = (drawn('Transactions'), drawn('UTXOs'));
+    expect(utxos, transactions);
+
+    await _pump(tester, _bridge(), textScale: 2);
+    expect(tester.takeException(), isNull);
+    expect(drawn('Transactions'), greaterThan(1.5 * transactions));
+    expect(drawn('UTXOs'), moreOrLessEquals(drawn('Transactions'), epsilon: 1));
+    // Nothing of them past either edge.
+    final tabs = find.byType(Tab);
+    expect(tester.getRect(tabs.first).left, greaterThanOrEqualTo(0));
+    expect(tester.getRect(tabs.last).right, lessThanOrEqualTo(500));
+    await _openTab(tester, 'UTXOs');
+    expect(find.byType(UtxoRow), findsNWidgets(2));
+  });
 
   group('recovery delay', () {
     /// The wallet of [_bridge] under the core's reference policy with
@@ -454,9 +572,12 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.text(phrase), findsOneWidget);
 
+      await tester.ensureVisible(find.byType(UtxoRow).last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(UtxoRow).last);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.byType(UtxoSheet), findsOneWidget);
     });
   });
 }

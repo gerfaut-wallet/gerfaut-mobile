@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/tokens.dart';
 import 'focus_ring.dart';
+import 'word_glyph.dart';
 
 /// A row of a list that opens something: a transaction, a coin.
 ///
@@ -67,7 +68,7 @@ class ListRowChevron extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
-    return Icon(
+    return WordGlyph(
       LucideIcons.chevronRight,
       size: size,
       color: tokens.textMuted.withValues(alpha: 0.6),

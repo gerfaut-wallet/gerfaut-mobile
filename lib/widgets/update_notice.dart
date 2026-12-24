@@ -9,6 +9,7 @@ import '../theme/tokens.dart';
 import 'buttons.dart';
 import 'motion.dart';
 import 'notice.dart';
+import 'word_glyph.dart';
 
 /// The line at the head of the home screen when a newer release is
 /// known: what is out, a way to it, and a way to be left alone.
@@ -71,7 +72,7 @@ class UpdateNotice extends ConsumerWidget {
                   ExcludeSemantics(
                     child: FirstLine(
                       style: style,
-                      child: Icon(
+                      child: WordGlyph(
                         LucideIcons.circleArrowUp,
                         size: 16,
                         color: tokens.textMuted,

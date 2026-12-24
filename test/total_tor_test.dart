@@ -6,10 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
+import 'package:gerfaut/screens/home.dart';
 import 'package:gerfaut/screens/settings.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
+import 'package:gerfaut/widgets/amounts.dart';
+import 'package:gerfaut/widgets/graduation.dart';
 
 import 'fakes.dart';
 
@@ -51,7 +54,7 @@ void main() {
 
       expect(find.text('No wallets yet'), findsOneWidget);
       expect(_total, findsNothing);
-      expect(find.text('All wallets'), findsNothing);
+      expect(find.text('ALL WALLETS'), findsNothing);
     });
 
     testWidgets('with one wallet, is its figure', (tester) async {
@@ -59,7 +62,7 @@ void main() {
       await tester.pumpWidget(_app(bridge));
       await tester.pumpAndSettle();
 
-      expect(_inTotal(find.text('All wallets')), findsOneWidget);
+      expect(_inTotal(find.text('ALL WALLETS')), findsOneWidget);
       expect(
         _inTotal(find.textContaining('0.50000000', findRichText: true)),
         findsOneWidget,
@@ -109,6 +112,133 @@ void main() {
       expect(
         _inTotal(find.textContaining('1.30000000', findRichText: true)),
         findsNothing,
+      );
+    });
+
+    testWidgets('is spread on a ruler, in the order of the rows', (
+      tester,
+    ) async {
+      final bridge = _home([
+        makeMeta(id: 'w1', name: 'A', totalSats: 5000, lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'B', totalSats: 7000, lastSync: _stamp),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final ruler = _inTotal(find.byType(ShareRuler));
+      expect(
+        [
+          for (final share in tester.widget<ShareRuler>(ruler).shares)
+            share.sats,
+        ],
+        [5000, 7000],
+      );
+      // Hidden with the figure, and nothing under it moves.
+      final before = tester.getRect(ruler);
+      ProviderScope.containerOf(tester.element(ruler))
+          .read(maskedProvider.notifier)
+          .toggle();
+      await tester.pumpAndSettle();
+      expect(tester.widget<ShareRuler>(ruler).shares, isEmpty);
+      expect(
+        find.descendant(of: ruler, matching: find.byType(Text)),
+        findsNothing,
+      );
+      expect(tester.getRect(ruler), before);
+    });
+
+    testWidgets('each part of the ruler stands over the name of its row', (
+      tester,
+    ) async {
+      final bridge = _home([
+        // Too thin a part for a name: the row says it.
+        makeMeta(id: 'w1', name: 'Dust', totalSats: 1, lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'Empty', lastSync: _stamp),
+        makeMeta(id: 'w3', name: 'Savings', totalSats: 5000, lastSync: _stamp),
+        makeMeta(id: 'w4', name: 'Vault', totalSats: 7000, lastSync: _stamp),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final ruler = find.byType(ShareRuler);
+      final names = find.descendant(of: ruler, matching: find.byType(Text));
+      expect(
+        [for (final name in tester.widgetList<Text>(names)) name.data],
+        ['Savings', 'Vault'],
+      );
+      final Rect(:left, :width) = tester.getRect(ruler);
+      expect(
+        [for (var i = 0; i < 2; i++) tester.getRect(names.at(i)).left],
+        [
+          closeTo(left + width * 1 / 12001, 0.1),
+          closeTo(left + width * 5001 / 12001, 0.1),
+        ],
+      );
+    });
+
+    testWidgets('names the wallet that holds nearly everything', (
+      tester,
+    ) async {
+      final bridge = _home([
+        makeMeta(id: 'w1', name: 'Savings', lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'Vault', totalSats: 10000, lastSync: _stamp),
+        makeMeta(
+          id: 'w3',
+          name: 'Donations',
+          totalSats: 67596886,
+          lastSync: _stamp,
+        ),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+
+      final names = find.descendant(
+        of: find.byType(ShareRuler),
+        matching: find.byType(Text),
+      );
+      expect(tester.widget<Text>(names).data, 'Donations');
+    });
+
+    testWidgets(
+      'has no ruler with one wallet, a blank one with nothing known',
+      (tester) async {
+        final one = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
+        await tester.pumpWidget(_app(one));
+        await tester.pumpAndSettle();
+        expect(find.byType(ShareRuler), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        final none = _home([makeMeta(id: 'w1'), makeMeta(id: 'w2', name: 'B')]);
+        await tester.pumpWidget(_app(none));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
+          isEmpty,
+        );
+      },
+    );
+
+    testWidgets('has a blank ruler when two wallets share a coin', (
+      tester,
+    ) async {
+      // The total counts the coin once: parts that add up to more than it
+      // would draw a sum nobody holds.
+      final bridge =
+          _home([
+              makeMeta(id: 'w1', totalSats: 5000, lastSync: _stamp),
+              makeMeta(id: 'w2', name: 'B', totalSats: 2000, lastSync: _stamp),
+            ])
+            ..total = const TotalBalance(
+              network: Network.mainnet,
+              totalSats: 5000,
+              wallets: 2,
+              unsynced: 0,
+            );
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<ShareRuler>(find.byType(ShareRuler)).shares,
+        isEmpty,
       );
     });
 
@@ -187,6 +317,173 @@ void main() {
       await tester.pumpAndSettle();
       expect(_inTotal(findMasked()), findsOneWidget);
       expect(_inTotal(find.text('—')), findsNothing);
+    });
+  });
+
+  group('what is pending under the total', () {
+    FakeBridge pending({required int incoming, required int outgoing}) =>
+        _home([
+            makeMeta(id: 'w1', totalSats: 50000000, lastSync: _stamp),
+            makeMeta(
+              id: 'w2',
+              name: 'Vault',
+              totalSats: 30000000,
+              lastSync: _stamp,
+            ),
+          ])
+          ..total = TotalBalance(
+            network: Network.mainnet,
+            totalSats: 80000000,
+            wallets: 2,
+            unsynced: 0,
+            pending: PendingTotal(
+              incomingSats: incoming,
+              outgoingSats: outgoing,
+            ),
+          );
+    List<int> shown(WidgetTester tester) => [
+      for (final line in tester.widgetList<PendingAmount>(
+        _inTotal(find.byType(PendingAmount)),
+      ))
+        line.sats,
+    ];
+
+    testWidgets('is not there once everything is settled', (tester) async {
+      final bridge = _home([makeMeta(totalSats: 5000, lastSync: _stamp)]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(shown(tester), isEmpty);
+      expect(_inTotal(find.text('pending')), findsNothing);
+    });
+
+    for (final (name, incoming, outgoing, lines) in [
+      ('coming in', 250000, 0, [250000]),
+      ('going out', 0, 41150, [-41150]),
+      ('both, a line each', 250000, 41150, [250000, -41150]),
+      ('that moves nothing', 0, 0, [0]),
+    ]) {
+      testWidgets('is said, $name, the total unchanged', (tester) async {
+        final bridge = pending(incoming: incoming, outgoing: outgoing);
+        await tester.pumpWidget(_app(bridge));
+        await tester.pumpAndSettle();
+        expect(shown(tester), lines);
+        expect(
+          _inTotal(find.textContaining('0.80000000', findRichText: true)),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('says neither how much nor which way once hidden', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final bridge = pending(incoming: 250000, outgoing: 41150);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('+0.00250000 BTC'), findsOneWidget);
+      expect(find.text('-0.00041150 BTC'), findsOneWidget);
+      final total = _inTotal(find.byType(MergeSemantics));
+      expect(
+        tester.getSemantics(total).label,
+        allOf(
+          contains('+0.00250000 BTC pending'),
+          contains('-0.00041150 BTC pending'),
+        ),
+      );
+      final row = tester.getRect(find.byType(WalletRow).first);
+
+      await tester.tap(find.byTooltip('Hide balances'));
+      await tester.pumpAndSettle();
+      // One line, whatever stood there, and nothing under it moved.
+      expect(_inTotal(find.text('pending')).hitTestable(), findsOneWidget);
+      expect(
+        'pending'.allMatches(tester.getSemantics(total).label),
+        hasLength(1),
+      );
+      expect(tester.getSemantics(total).label, isNot(matches(r'\d')));
+      expect(tester.getRect(find.byType(WalletRow).first), row);
+      semantics.dispose();
+    });
+  });
+
+  group('the eye beside the total', () {
+    testWidgets('hides every amount and shows them again, in one tap', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final bridge = _home([
+        makeMeta(id: 'w1', totalSats: 123456, lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'Vault', totalSats: 7000, lastSync: _stamp),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+      );
+      final digits = find.textContaining(
+        RegExp(r'\d\.\d{8}'),
+        findRichText: true,
+      );
+      // The total, and the balance of each row.
+      expect(digits, findsNWidgets(3));
+
+      final eye = find.byTooltip('Hide balances');
+      final place = tester.getRect(eye);
+      expect(tester.getSize(eye), const Size.square(48));
+      expect(
+        tester.getSemantics(eye),
+        isSemantics(tooltip: 'Hide balances', isButton: true),
+      );
+
+      await tester.tap(eye);
+      await tester.pumpAndSettle();
+      expect(container.read(maskedProvider), isTrue);
+      expect(bridge.preferences.masked, isTrue);
+      expect(digits, findsNothing);
+      expect(findMasked(), findsNWidgets(3));
+
+      // The same place under the finger, and the way back.
+      expect(tester.getRect(find.byTooltip('Show balances')), place);
+      await tester.tap(find.byTooltip('Show balances'));
+      await tester.pumpAndSettle();
+      expect(container.read(maskedProvider), isFalse);
+      expect(digits, findsNWidgets(3));
+      semantics.dispose();
+    });
+
+    testWidgets('fits a small screen at twice the text size', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final bridge =
+          _home([
+              makeMeta(id: 'w1', totalSats: 1000000000, lastSync: _stamp),
+              makeMeta(
+                id: 'w2',
+                name: 'A vault with a long name',
+                totalSats: 234567890,
+                lastSync: _stamp,
+              ),
+            ])
+            ..total = const TotalBalance(
+              network: Network.mainnet,
+              totalSats: 1234567890,
+              wallets: 2,
+              unsynced: 0,
+              pending: PendingTotal(incomingSats: 5000000, outgoingSats: 41150),
+            );
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final figure = tester.getRect(
+        _inTotal(find.textContaining('12.34567890', findRichText: true)),
+      );
+      final eye = tester.getRect(find.byTooltip('Hide balances'));
+      expect(figure.right, lessThanOrEqualTo(eye.left));
+      expect(eye.right, lessThanOrEqualTo(320));
     });
   });
 

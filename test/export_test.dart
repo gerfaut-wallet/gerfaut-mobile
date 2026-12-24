@@ -8,11 +8,13 @@ import 'package:gerfaut/app.dart';
 import 'package:gerfaut/screens/export.dart';
 import 'package:gerfaut/src/bridge.dart';
 import 'package:gerfaut/src/documents.dart';
+import 'package:gerfaut/src/ledger.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/share.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/choice_group.dart';
+import 'package:gerfaut/widgets/graduation.dart';
 import 'package:gerfaut/widgets/notice.dart';
 import 'package:gerfaut/widgets/setting_switch.dart';
 import 'package:gerfaut/widgets/toast.dart';
@@ -110,6 +112,51 @@ void main() {
     expect(find.text('2 of 3 transactions selected'), findsOneWidget);
   });
 
+  testWidgets('the ruler shows what the choices keep', (tester) async {
+    await tester.pumpWidget(exportApp(makeBridge(), FakeCsvSharer()));
+    await tester.pumpAndSettle();
+    List<SpreadMark> marks() =>
+        tester.widget<RangeScale>(find.byType(RangeScale)).spread.marks;
+
+    expect(marks(), const [
+      SpreadMark(0, received: true),
+      SpreadMark(1, sent: true),
+    ]);
+
+    await tester.tap(find.text('Sent'));
+    await tester.pumpAndSettle();
+    expect(marks(), const [
+      SpreadMark(0, received: false),
+      SpreadMark(1, sent: true),
+    ]);
+  });
+
+  testWidgets('what waits is counted beside the ruler, and has no say '
+      'between two dates', (tester) async {
+    final bridge = makeBridge();
+    await tester.pumpWidget(exportApp(bridge, FakeCsvSharer()));
+    await tester.pumpAndSettle();
+    expect(find.text('1 pending, no date yet'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.byType(GerfautSwitch),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    GerfautSwitch pending() => tester.widget(find.byType(GerfautSwitch));
+    expect(pending().value, isTrue);
+    expect(pending().onChanged, isNotNull);
+
+    await tester.ensureVisible(find.text('From'));
+    await tester.tap(find.text('From'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(pending().value, isFalse);
+    expect(pending().onChanged, isNull);
+    expect(find.text('1 pending, no date yet'), findsNothing);
+  });
+
   testWidgets('the direction filter is the shared choice group', (
     tester,
   ) async {
@@ -178,6 +225,45 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Clear From date'));
     await tester.pumpAndSettle();
     expect(find.text('3 of 3 transactions selected'), findsOneWidget);
+  });
+
+  // Out of UTC only, which a machine in UTC cannot tell: read in local
+  // time, a day of the reader's kept transactions the file dates the day
+  // before or after, and left out some it dates that very day.
+  testWidgets('a day is a day in UTC, as the file dates it', (tester) async {
+    int at(int day, int hour, int minute) =>
+        DateTime.utc(2025, 8, day, hour, minute).millisecondsSinceEpoch ~/ 1000;
+    final bridge = makeBridge();
+    bridge.snapshots['w1'] = makeSnapshot(
+      meta: bridge.wallets.single,
+      txs: [
+        tx('a' * 64, 5000, timestamp: at(11, 23, 59)),
+        tx('b' * 64, 6000, timestamp: at(12, 0, 0)),
+        tx('c' * 64, 7000, timestamp: at(12, 23, 59)),
+        tx('d' * 64, 8000, timestamp: at(13, 0, 0)),
+      ],
+    );
+    await tester.pumpWidget(exportApp(bridge, FakeCsvSharer()));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Days in UTC'), findsOneWidget);
+    expect(find.text('Aug 11, 2025'), findsOneWidget);
+    expect(find.text('Aug 13, 2025'), findsOneWidget);
+
+    for (final bound in ['From', 'To']) {
+      await tester.tap(find.text(bound));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Switch to input'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '08/12/2025');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('2 of 4 transactions selected'), findsOneWidget);
+
+    await tester.tap(find.text('Save file'));
+    await tester.pumpAndSettle();
+    final ExportOptions(:from, :to) = bridge.exportCalls.single;
+    expect((from, to), (at(12, 0, 0), at(13, 0, 0) - 1));
   });
 
   testWidgets('saving writes the file where the user points', (tester) async {

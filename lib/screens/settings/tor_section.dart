@@ -167,6 +167,15 @@ class _TorSectionState extends ConsumerState<TorSection> {
     return SectionCard.glyph(
       glyph: const OnionIcon(),
       title: 'Tor',
+      foot: Align(
+        alignment: Alignment.centerLeft,
+        child: PrimaryButton(
+          label: _connecting ? 'Connecting…' : 'Test the connection',
+          icon: LucideIcons.plug,
+          busy: _connecting,
+          onPressed: _connect,
+        ),
+      ),
       children: [
         Text(
           '$intro $priceRoute',
@@ -246,16 +255,6 @@ class _TorSectionState extends ConsumerState<TorSection> {
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
         ],
-        const SizedBox(height: GerfautSpacing.md),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: PrimaryButton(
-            label: _connecting ? 'Connecting…' : 'Test the connection',
-            icon: LucideIcons.plug,
-            busy: _connecting,
-            onPressed: _connect,
-          ),
-        ),
       ],
     );
   }

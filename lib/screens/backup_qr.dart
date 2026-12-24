@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../src/screen.dart';
 import '../theme/tokens.dart';
 import '../widgets/app_bar.dart';
+import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
 
 /// How long each frame of the animated code stays on screen.
@@ -64,9 +65,11 @@ class _BackupQrScreenState extends ConsumerState<BackupQrScreen> {
     return Scaffold(
       appBar: GerfautAppBar.text('Backup QR code'),
       body: SafeArea(
+        // The page runs on behind the system's bar.
+        bottom: false,
         child: ReadableWidth(
           child: ListView(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
+            padding: pageInsets(context),
             children: [
               // Bytewords read the same in either case, and uppercase lets
               // the encoder use the alphanumeric mode: fewer modules for
