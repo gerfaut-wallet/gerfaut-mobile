@@ -359,8 +359,6 @@ class _BranchCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final keys = _keysOf(branch.condition);
-    // One key alone: its chip is the whole condition, name and all.
-    final lone = branch.condition is KeyCondition && keys.isNotEmpty;
     final status = describeBranchState(branch);
     final date = status.date;
     final progress = status.progress;
@@ -379,16 +377,12 @@ class _BranchCard extends StatelessWidget {
               children: [
                 FieldLabel(branch.label, tokens: tokens),
                 const SizedBox(height: GerfautSpacing.sm),
-                if (!lone)
-                  _ConditionText(
-                    line: describeCondition(branch.condition, snapshot),
-                    tokens: tokens,
-                  ),
+                _ConditionText(
+                  line: describeCondition(branch.condition, snapshot),
+                  tokens: tokens,
+                ),
                 if (keys.isNotEmpty) ...[
-                  if (!lone)
-                    const SizedBox(
-                      height: GerfautSpacing.sm + GerfautSpacing.xs,
-                    ),
+                  const SizedBox(height: GerfautSpacing.sm + GerfautSpacing.xs),
                   Wrap(
                     spacing: GerfautSpacing.sm,
                     runSpacing: GerfautSpacing.sm,
