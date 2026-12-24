@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,6 +48,9 @@ class FakeNotifications implements NotificationService {
   /// null for a line that names none.
   final List<String?> postedFor = [];
 
+  /// How often the notices that tell an amount were taken off.
+  int amountsCancelled = 0;
+
   /// What the system answers when asked whether notices get through.
   bool deliverableNow = true;
 
@@ -91,6 +95,9 @@ class FakeNotifications implements NotificationService {
       postedFor.removeAt(i);
     }
   }
+
+  @override
+  Future<void> cancelAmounts() async => amountsCancelled++;
 }
 
 NewTx tx(int sats, {String txid = 'a', bool confirmed = true}) =>
@@ -466,6 +473,25 @@ void main() {
       );
       expect(bridge.noticeAsks.single.context.details, isTrue);
       expect(bridge.noticeAsks.single.context.masked, isTrue);
+    });
+
+    test('hidden while it was being said, its amount goes', () async {
+      final said = Completer<void>();
+      final notices = FakeNotifications()..posting = said.future;
+      final bridge = vault(on);
+      final announced = announceFromVault(
+        bridge,
+        notices,
+        claimed,
+        isDisguised: () async => false,
+      );
+      await pumpEventQueue();
+      await bridge.setPreferences(const PreferencesChange(masked: true));
+      expect(notices.amountsCancelled, 0);
+      said.complete();
+      await announced;
+      expect(notices.posted, hasLength(1));
+      expect(notices.amountsCancelled, 1);
     });
 
     test('is said under no name when the wallets cannot be read', () async {

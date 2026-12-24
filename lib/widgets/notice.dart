@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../src/format.dart';
 import '../theme/tokens.dart';
 import 'buttons.dart';
 import 'word_glyph.dart';
@@ -145,7 +146,11 @@ class GerfautNotice extends StatelessWidget {
           // One line stays one Text: a paragraph in a Column would
           // report an overflow the plain text never had.
           child: second == null
-              ? Text(message, style: style)
+              ? Text(
+                  message,
+                  semanticsLabel: spokenIfMasked(message),
+                  style: style,
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -154,6 +159,7 @@ class GerfautNotice extends StatelessWidget {
                     // carries the weight that says which is which.
                     Text(
                       message,
+                      semanticsLabel: spokenIfMasked(message),
                       style: style.copyWith(
                         // Grey over grey tells nothing apart.
                         color: neutral ? tokens.text : ink,
@@ -253,7 +259,7 @@ class _Detail extends StatelessWidget {
     if (!spokenWithTitle) return words;
     // Copy is offered on the region instead, as the field offered it.
     return Semantics(
-      label: text,
+      label: spokenIfMasked(text) ?? text,
       onCopy: () => Clipboard.setData(ClipboardData(text: text)),
       child: ExcludeSemantics(child: words),
     );

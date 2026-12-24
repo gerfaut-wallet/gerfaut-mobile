@@ -471,9 +471,23 @@ class MaskedNotifier extends Notifier<bool> {
     // ref then waits for the rebuild.
     final unsaved = ref.read(maskUnsavedProvider.notifier);
     final preferences = ref.read(preferencesProvider.notifier);
+    final notifications = ref.read(notificationServiceProvider);
+    if (masked) unawaited(_withdraw(notifications));
     final shown = await preferences.show(PreferencesChange(masked: masked));
+    // Again once it is written: until then, a background check went on
+    // posting amounts.
+    if (masked) unawaited(_withdraw(notifications));
     if (shown == Shown.overtaken) return;
     unsaved.put(masked && shown == Shown.refused);
+  }
+
+  /// What was posted before still tells its amount in the shade.
+  static Future<void> _withdraw(NotificationService notifications) async {
+    try {
+      await notifications.cancelAmounts();
+    } catch (_) {
+      // The balances are hidden all the same; the shade is the user's.
+    }
   }
 }
 

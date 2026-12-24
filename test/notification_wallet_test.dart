@@ -2,14 +2,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/notifications.dart';
+import 'package:gerfaut/src/state.dart';
+
+import 'fakes.dart';
 
 /// What the native side of the plugin keeps of what is on screen, and
 /// answers the way Android does: it knows a notification by its id and
 /// tag, and hands the tag back.
 class _Screen {
-  final List<({int id, String? tag, String? payload})> up = [];
+  final List<({int id, String? tag, String? body, String? payload})> up = [];
 
   Future<Object?> call(MethodCall call) async {
     switch (call.method) {
@@ -20,7 +24,12 @@ class _Screen {
         final tag = specifics?['tag'] as String?;
         final payload = args['payload'] as String?;
         up.removeWhere((n) => n.id == id && n.tag == tag);
-        up.add((id: id, tag: tag, payload: payload));
+        up.add((
+          id: id,
+          tag: tag,
+          body: args['body'] as String?,
+          payload: payload,
+        ));
       case 'cancel':
         final args = call.arguments as Map<Object?, Object?>;
         up.removeWhere(
@@ -28,7 +37,7 @@ class _Screen {
         );
       case 'getActiveNotifications':
         return [
-          for (final n in up) {'id': n.id, 'tag': n.tag},
+          for (final n in up) {'id': n.id, 'tag': n.tag, 'body': n.body},
         ];
       case 'initialize':
         return true;
@@ -118,5 +127,42 @@ void main() {
       await LocalNotificationService().cancelForWallet('w1');
       expect(screen.up, isEmpty);
     });
+  });
+
+  // The words are the core's, with its narrow no-break spaces.
+  test('hiding the balances takes off what tells an amount', () async {
+    final screen = await _onAndroid();
+    final service = LocalNotificationService();
+    await service.show(
+      1,
+      'Cold',
+      'Received 0.00\u{202f}150\u{202f}000 BTC · confirmed',
+      walletId: 'w1',
+    );
+    await service.show(
+      2,
+      'Cold',
+      'A pending payment of 150\u{202f}000 sats is no longer coming',
+      walletId: 'w1',
+    );
+    await service.show(
+      3,
+      'Cold',
+      'Recovery opens in about 7 days',
+      walletId: 'w1',
+    );
+    await service.show(4, 'Gerfaut', 'New transaction · pending');
+    final container = ProviderContainer(
+      overrides: [
+        bridgeProvider.overrideWithValue(FakeBridge()),
+        notificationServiceProvider.overrideWithValue(service),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    container.read(maskedProvider.notifier).toggle();
+    await pumpEventQueue();
+    expect(container.read(maskedProvider), isTrue);
+    expect(screen.up.map((n) => n.id), [3, 4]);
   });
 }

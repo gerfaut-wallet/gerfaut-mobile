@@ -790,7 +790,7 @@ IconData _warningIcon(TxWarningKind kind) => switch (kind) {
 };
 
 /// One caution, in the tone the core gave it.
-class _WarningRow extends StatelessWidget {
+class _WarningRow extends ConsumerWidget {
   const _WarningRow({
     required this.warning,
     required this.amountsDeclared,
@@ -805,7 +805,8 @@ class _WarningRow extends StatelessWidget {
   final GerfautTokens tokens;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final masked = ref.watch(maskedProvider);
     // The tone is read, never decided here: the core asks the one
     // question — can funds or privacy be lost? — and answers it for
     // both applications. The glyph is all this screen picks, and it
@@ -816,7 +817,9 @@ class _WarningRow extends StatelessWidget {
         TxSeverity.info => NoticeTone.info,
       },
       icon: _warningIcon(warning.kind),
-      message: warning.message,
+      message: masked
+          ? warning.maskedMessage ?? warning.message
+          : warning.message,
       // The core says which coin went unconfirmed; what the page shows
       // in its place, and what to do about it, is the page's to say.
       hint: switch (warning.kind) {
@@ -1228,20 +1231,20 @@ class _FeeValue extends ConsumerWidget {
 /// and the transaction can be sent again once whatever it objected to
 /// is fixed. Red is what an unexpected outflow or a changed certificate
 /// costs, and spending it here is what makes it inaudible there.
-class _RefusalBlock extends StatelessWidget {
+class _RefusalBlock extends ConsumerWidget {
   const _RefusalBlock({required this.message});
 
   final String message;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return GerfautNotice(
       tone: NoticeTone.info,
       // It lands in reaction to the tap that sent the transaction, and
       // nothing else on the page says the send failed.
       liveRegion: true,
       message: 'The network refused this transaction.',
-      detail: message,
+      detail: ref.watch(maskedProvider) ? maskFigures(message) : message,
     );
   }
 }

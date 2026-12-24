@@ -3530,6 +3530,7 @@ class TxWarning {
     required this.kind,
     required this.message,
     required this.severity,
+    this.maskedMessage,
     this.blocking = false,
   });
 
@@ -3537,6 +3538,7 @@ class TxWarning {
     return TxWarning(
       kind: TxWarningKind.fromId(json['kind'] as String),
       message: json['message'] as String,
+      maskedMessage: json['masked_message'] as String?,
       severity: TxSeverity.fromId(json['severity'] as String?),
       blocking: json['blocking'] as bool? ?? false,
     );
@@ -3544,6 +3546,10 @@ class TxWarning {
 
   final TxWarningKind kind;
   final String message;
+
+  /// The same caution with its amounts hidden, for a screen that hides
+  /// them. Null when [message] tells none.
+  final String? maskedMessage;
 
   /// The tone to read it in, as the core decided it.
   final TxSeverity severity;

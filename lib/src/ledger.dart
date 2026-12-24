@@ -148,6 +148,15 @@ class CalendarNotch {
   int get hashCode => Object.hash(at, name);
 }
 
+/// The latest coin first, and those of one block by their outpoint: an
+/// order that owes nothing to what they are worth.
+int latestCoinFirst(UtxoInfo a, UtxoInfo b) {
+  final age = a.confirmations.compareTo(b.confirmations);
+  if (age != 0) return age;
+  final tx = a.txid.compareTo(b.txid);
+  return tx != 0 ? tx : a.vout.compareTo(b.vout);
+}
+
 /// The calendar from [start] to [end], in seconds: the days of a couple
 /// of months, then a notch every fifth day, then the months, then the
 /// quarters, so that no notch touches the next on a phone. The longer

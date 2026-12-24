@@ -991,10 +991,15 @@ class _UtxoList extends ConsumerWidget {
               ),
       );
     }
+    // The core lists the biggest coin first: with the amounts hidden, the
+    // order alone would tell it from the smallest.
+    final listed = ref.watch(maskedProvider)
+        ? (value.toList()..sort(latestCoinFirst))
+        : value;
     return _TabPane(
       storage: 'utxos',
       rows: SliverList.separated(
-        itemCount: value.length,
+        itemCount: listed.length,
         separatorBuilder: (_, _) => Divider(
           height: 1,
           thickness: 1,
@@ -1002,7 +1007,7 @@ class _UtxoList extends ConsumerWidget {
           color: tokens.rule,
         ),
         itemBuilder: (context, index) =>
-            UtxoRow(walletId: walletId, utxo: value[index], network: network),
+            UtxoRow(walletId: walletId, utxo: listed[index], network: network),
       ),
     );
   }

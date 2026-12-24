@@ -15,9 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In Settings › Network, choosing a public server by name while "Through Tor" is on says "This server is reached without Tor. Only Automatic goes through it."
 - Timelock alerts, in Settings › Notifications, tell you when a path of a wallet is about to open, such as the recovery path of an inheritance plan. Gerfaut can notify you, mark the wallet in the list with the time left, or move it to the top of the list without touching your own order. Everything is off by default. You choose how many days or blocks count as near, which paths to follow, and reminders closer to the date. Each wallet can have its own settings, or none. The Policy page says what is about to open and lets you mute it until the next reminder, until the path opens, or until another coin gets near.
 - Gerfaut marks an address "Reused" once at least two transactions have paid it, change addresses included. The mark shows on the Receive screen, on the coins of the UTXOs tab, and under your own addresses in a transaction. The Receive screen says how many there are and what it changes: anyone who knows such an address can link its payments together, and your bitcoin is not at risk. "Show them" lists only those. A payment still in the mempool counts, and one that was replaced does not. A wallet with a single address has no mark, only a line with the number of transactions that paid it. Everything is worked out on your device, without any new request to a server.
-
 - While a transaction waits for its first block, the home screen says under the total what is coming in and what is going out, on a line each. The total already counts both. A payment from one of your wallets to another only shows its fee.
 - An eye next to the total hides every amount in one tap, and another tap brings them back. It is the same setting as "Hide balances" in the menu.
+
 ### Changed
 
 - The home screen shows the total of your wallets as its largest figure, above a single list with a row for each wallet. From two wallets on, a ruler under the total shows the share of each, over its name when there is room for it. It is blank while balances are hidden, and also when two wallets hold the same coin. A timelock alert or a failed sync is written under the wallet it concerns.
@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - On the Export screen, the dates you pick are now days in UTC, like the dates written in the file. They were days of your phone's time zone, so the file could hold a transaction dated the day before or the day after the ones you had picked.
+- While balances are hidden, the Broadcast screen no longer gives any amount in its cautions, nor in the answer of a server that refuses a transaction. The UTXOs tab starts with the latest coin instead of the biggest. Hiding the balances also takes away the notifications still on your screen that give an amount.
 - Over Electrum, a watched address that showed a spend as a payment received for its change, read that way by an earlier version, is corrected at the next sync.
 - On a very active watched address, an older transaction you had loaded could leave the list at the next sync. It stays now. The balance was right all along.
 - When Gerfaut wears its calculator disguise and cannot start, you can take a screenshot of the calculator, as you can when the app is locked. The window is protected again before a wallet shows.

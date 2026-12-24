@@ -252,6 +252,23 @@ void main() {
     });
   });
 
+  test('a refusal hides its figures and keeps its reason', () {
+    const refusals = {
+      'node2.example:50002 refused the transaction: min relay fee not met, 0 < 11': 'node2.example:50002 refused the transaction: min relay fee not met, ••••• < •••••',
+      'bad-txns-in-belowout, value in (0.0001) < value out (0.0002)':
+          'bad-txns-in-belowout, value in (•••••) < value out (•••••)',
+      'non-BIP68-final': 'non-BIP68-final',
+      'rejecting replacement 0a1b2c3d4e; new feerate 0.00001000 BTC/kvB <= old feerate 0.00002000 BTC/kvB': 'rejecting replacement 0a1b2c3d4e; new feerate ••••• BTC/kvB <= old feerate ••••• BTC/kvB',
+      'node2.example:50002 refused the transaction: no answer within 20 s':
+          'node2.example:50002 refused the transaction: no answer within 20 s',
+      'mempool.space refused the transaction: HTTP 503: service unavailable, fee 1000': 'mempool.space refused the transaction: HTTP 503: service unavailable, fee •••••',
+      'node2.example:50002 refused the transaction: Connection refused (os error 111)': 'node2.example:50002 refused the transaction: Connection refused (os error 111)',
+    };
+    for (final MapEntry(key: refusal, value: masked) in refusals.entries) {
+      expect(maskFigures(refusal), masked);
+    }
+  });
+
   group('formatDayMonth', () {
     test('reads like the date without its year', () {
       final at = DateTime(2026, 10, 3, 9, 41).millisecondsSinceEpoch ~/ 1000;

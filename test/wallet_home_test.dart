@@ -1587,9 +1587,16 @@ void _utxoTests() {
 
     testWidgets('hidden balances hide the coins too', (tester) async {
       await _openUtxos(tester);
+      List<int> outputs() => [
+        for (final row in tester.widgetList<UtxoRow>(find.byType(UtxoRow)))
+          row.utxo.vout,
+      ];
+      expect(outputs(), [1, 0]);
       await pickFromMenu(tester, 'Hide balances');
       await tester.tap(find.text('UTXOs'));
       await tester.pumpAndSettle();
+      // Nor does their order tell the biggest: the latest comes first.
+      expect(outputs(), [0, 1]);
       expect(
         find.textContaining('0.00100000', findRichText: true),
         findsNothing,

@@ -410,6 +410,45 @@ void main() {
     expect(find.byIcon(LucideIcons.equalNot), findsOneWidget);
   });
 
+  testWidgets('a caution tells no amount once amounts are hidden', (
+    tester,
+  ) async {
+    useTallSurface(tester);
+    const told = 'Input 0 declares 10200 sats, and pays 100000 sats.';
+    const hidden = 'Input 0 declares •••••, and pays •••••.';
+    const unsigned = 'The input carries no signature.';
+    final bridge = FakeBridge()
+      ..onPreview = (_, _) => makePreview(
+        warnings: const [
+          TxWarning(
+            kind: TxWarningKind.inputMismatch,
+            message: told,
+            maskedMessage: hidden,
+            severity: TxSeverity.alert,
+          ),
+          TxWarning(
+            kind: TxWarningKind.unsigned,
+            message: unsigned,
+            severity: TxSeverity.alert,
+          ),
+        ],
+      );
+    await tester.pumpWidget(broadcastApp(bridge));
+    await tester.pumpAndSettle();
+    await preview(tester, '0200000001deadbeef');
+    expect(find.text(told), findsOneWidget);
+    expect(find.text(hidden), findsNothing);
+
+    ProviderScope.containerOf(tester.element(find.text(told)))
+        .read(maskedProvider.notifier)
+        .toggle();
+    await tester.pumpAndSettle();
+    expect(find.text(told), findsNothing);
+    expect(find.text(hidden), findsOneWidget);
+    // One that tells no amount reads as it does.
+    expect(find.text(unsigned), findsOneWidget);
+  });
+
   testWidgets('a signature that leaves outputs open is red, with advice', (
     tester,
   ) async {
@@ -1172,6 +1211,19 @@ void main() {
       'Note\nThe network refused this transaction.\n'
       'mempool.space refused the transaction: min relay fee not met, '
       '1 < 141',
+    );
+    // It quotes the fee offered and the one wanted: hidden with the
+    // balances, and said in words.
+    ProviderScope.containerOf(
+      tester.element(find.text('The network refused this transaction.')),
+    ).read(maskedProvider.notifier).toggle();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 < 141'), findsNothing);
+    expect(
+      region.label,
+      'Note\nThe network refused this transaction.\n'
+      'mempool.space refused the transaction: min relay fee not met, '
+      'Hidden amount < Hidden amount',
     );
     handle.dispose();
     // Nothing was recorded, and the transaction can be sent again.
