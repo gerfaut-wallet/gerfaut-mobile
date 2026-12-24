@@ -288,8 +288,8 @@ int noticeId(String key) {
 /// line that counts the rest of a wallet's sync takes the place of the
 /// last one, and so does the line that says more is waiting. A timelock
 /// takes the place of the last one said of its wallet, and of no
-/// transaction; one that goes beside a more pressing one has a place of
-/// its own ([TxNotice.beside]).
+/// transaction; one that goes beside more pressing ones has a place of
+/// its own ([TxNotice.behind]).
 int postedId(TxNotice notice) {
   final payment = notice.payment;
   if (payment != null) {
@@ -300,7 +300,8 @@ int postedId(TxNotice notice) {
   return noticeId(switch (notice.kind) {
     NoticeKind.transaction => 'more:$walletId',
     NoticeKind.dropped => 'gone:$walletId',
-    NoticeKind.timelock when notice.beside => 'timelock-beside:$walletId',
+    NoticeKind.timelock when notice.behind > 0 =>
+      'timelock-${notice.behind}:$walletId',
     NoticeKind.timelock => 'timelock:$walletId',
   });
 }

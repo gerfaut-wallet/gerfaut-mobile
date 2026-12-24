@@ -1412,7 +1412,7 @@ mod tests {
             id: None,
             wallet_id: None,
             opened: Vec::new(),
-            beside: false,
+            behind: 0,
         };
         let cores = vec![
             line(notice::MORE_TRANSACTIONS, notice::NoticeKind::Transaction),

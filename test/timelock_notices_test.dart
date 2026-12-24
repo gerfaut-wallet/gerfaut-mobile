@@ -96,8 +96,8 @@ void main() {
       final open = _due('w1', fixture: 'timelock_discreet');
       expect(postedId(near), postedId(open));
       expect(postedId(near), isNot(postedId(_due('w2'))));
-      // One that can wait does not hide the one that presses.
-      final waits = _due('w1', fixture: 'timelock_beside');
+      // One that can wait does not hide those that press.
+      final waits = _due('w1', fixture: 'timelock_behind');
       expect(postedId(waits), isNot(postedId(near)));
       for (final fixture in const [
         'incoming',
