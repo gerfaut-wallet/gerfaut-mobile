@@ -4,9 +4,11 @@
 // history of it; any app in the foreground can read the clipboard
 // besides. A clip marked sensitive is shown as hidden in that preview
 // and left out of the history, which is the difference between a secret
-// that crosses the screen once and one that stays there. A minute later
+// that crosses the screen once and one that stays there. After a minute
 // it leaves the clipboard too, unless something else was copied over it
-// meanwhile, as on the desktop app.
+// meanwhile. Android lets only the app in front look at the clipboard:
+// a copy whose minute runs out behind another app is cleared when
+// Gerfaut is back in front.
 //
 // What goes through here is what identifies a wallet: a descriptor and
 // the policy read off it. An address and a transaction are on the chain
@@ -21,20 +23,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// knows the flag. Behind an interface so no test ever reaches the
 /// platform.
 abstract class SensitiveClipboard {
-  /// True when the clipboard lets go of [text] by itself a minute
-  /// later; false for a plain copy, which stays.
+  /// True when Gerfaut takes [text] off the clipboard by itself, once a
+  /// minute has passed and it is in front; false for a plain copy,
+  /// which stays.
   Future<bool> copy(String text);
 }
 
-/// How long a sensitive copy stays on the clipboard, as the Android
-/// activity counts it.
-const String sensitiveCopyStays = '1 minute';
+/// When a sensitive copy leaves the clipboard: the minute the Android
+/// activity counts, and Gerfaut in front to clear it. The usual paste
+/// is into another app, so a bare "for 1 minute" would be a promise
+/// broken most of the time.
+const String sensitiveCopyClears =
+    'Cleared after 1 minute, once you are back in Gerfaut.';
 
-/// The confirmation after a copy: "Copied", or "Copied for 1 minute"
-/// when the clipboard lets go of it by itself, in the desktop app's
-/// words.
+/// The confirmation after a copy: "Copied" alone, or followed by when
+/// the clipboard lets go of it by itself.
 String copiedWords(String words, {required bool timed}) =>
-    timed ? '$words for $sensitiveCopyStays' : words;
+    timed ? '$words. $sensitiveCopyClears' : words;
 
 /// The real one: a method channel the Android activity answers, which
 /// builds the clip with the flag on it.
