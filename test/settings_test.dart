@@ -3943,6 +3943,35 @@ void main() {
       ),
     );
 
+    testWidgets('says where each stands to the end in large text', (
+      tester,
+    ) async {
+      // The test font is as wide as it is tall: the room these letters ask
+      // for is that of a small phone with the app's own.
+      tester.view.physicalSize = const Size(680, 1600);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await tester.pumpWidget(settingsApp(bridge()));
+      await tester.pumpAndSettle();
+
+      for (final summary in [
+        'BTC · no fiat · Light theme',
+        'Mainnet · Public API',
+        '1 wallet · gap limit 25',
+        'Export or restore the wallet list',
+      ]) {
+        expect(
+          tester
+              .renderObject<RenderParagraph>(find.text(summary))
+              .didExceedMaxLines,
+          isFalse,
+          reason: summary,
+        );
+      }
+    });
+
     testWidgets('names seven sections and says where each stands', (
       tester,
     ) async {

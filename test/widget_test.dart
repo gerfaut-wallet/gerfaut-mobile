@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
@@ -426,6 +427,26 @@ void main() {
     expect(find.text('Address').hitTestable(), findsOneWidget);
     // The one action stays put under it.
     expect(find.text('Add a wallet').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a wallet keeps its whole name in large text', (tester) async {
+    // The test font is as wide as it is tall: the room these letters ask
+    // for is that of a small phone with the app's own.
+    tester.view.physicalSize = const Size(480, 1200);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(
+      app(returning(wallets: [makeMeta(name: 'Recovery vault')])),
+    );
+    await tester.pumpAndSettle();
+
+    final name = inCards(find.text('Recovery vault'));
+    expect(
+      tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+      isFalse,
+    );
   });
 
   testWidgets('the header wears the falcon, not the word', (tester) async {

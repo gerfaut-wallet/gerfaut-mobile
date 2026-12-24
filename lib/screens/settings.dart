@@ -19,6 +19,7 @@ import 'settings/security_section.dart';
 import 'settings/timelock_alerts_card.dart';
 import 'settings/wallets_section.dart';
 import 'settings/widgets_section.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/page_edges.dart';
 import '../widgets/readable_width.dart';
 import '../widgets/word_glyph.dart';
@@ -308,7 +309,7 @@ class _SectionRow extends StatelessWidget {
                     if (summary != null)
                       Text(
                         summary!,
-                        maxLines: 1,
+                        maxLines: largeText(context) ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                         style: tokens.bodySmall.copyWith(
                           color: tokens.textMuted,

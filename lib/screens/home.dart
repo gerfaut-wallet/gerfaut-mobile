@@ -15,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/facts.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/first_launch.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/graduation.dart';
 import '../widgets/icon_chip.dart';
@@ -815,7 +816,7 @@ class WalletRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _facts(tokens),
+                        _facts(context, tokens),
                         // A band opens its place when there is something
                         // to say and closes it after, instead of resizing
                         // the row in one jump. A row built with one is
@@ -847,7 +848,7 @@ class WalletRow extends StatelessWidget {
     );
   }
 
-  Widget _facts(GerfautTokens tokens) => Padding(
+  Widget _facts(BuildContext context, GerfautTokens tokens) => Padding(
     padding: const EdgeInsets.fromLTRB(
       GerfautSpacing.md,
       GerfautSpacing.gutter,
@@ -875,7 +876,9 @@ class WalletRow extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                   fontVariations: const [FontVariation('wght', 500)],
                 ),
-                maxLines: 1,
+                // A name is what tells two rows apart: enlarged, it takes
+                // a second line before it loses its end.
+                maxLines: largeText(context) ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
               ),
               RowBalance(
