@@ -1918,9 +1918,16 @@ class FakeBridge implements GerfautBridge {
   /// The paths that opened the app said it posted, by wallet.
   final List<(String, List<String>)> timelocksPosted = [];
 
+  /// Whether the vault cannot record that a path was said open.
+  bool refusesTimelockPosted = false;
+
   @override
-  Future<void> timelockPosted(String walletId, List<String> opened) async =>
-      timelocksPosted.add((walletId, opened));
+  Future<void> timelockPosted(String walletId, List<String> opened) async {
+    if (refusesTimelockPosted) {
+      throw const BridgeException('storage', 'the vault could not be written');
+    }
+    timelocksPosted.add((walletId, opened));
+  }
 
   /// Every time they were asked for, with what they could say.
   final List<NoticeContext> timelockAsks = [];

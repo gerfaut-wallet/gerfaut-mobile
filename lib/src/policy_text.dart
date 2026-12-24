@@ -249,7 +249,7 @@ String _join(List<String> items, String word) {
 // --- a path spelled out -------------------------------------------------
 //
 // What no count of keys says right is written out, in the desktop app's
-// words: the same policy reads the same on both.
+// words.
 
 /// "Key B and (Key C or Key D) can spend once a coin has waited about 1
 /// year.", "Key B can spend with the secret behind a sha256 hash."

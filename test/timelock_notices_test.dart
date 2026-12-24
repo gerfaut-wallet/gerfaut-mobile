@@ -96,6 +96,9 @@ void main() {
       final open = _due('w1', fixture: 'timelock_discreet');
       expect(postedId(near), postedId(open));
       expect(postedId(near), isNot(postedId(_due('w2'))));
+      // One that can wait does not hide the one that presses.
+      final waits = _due('w1', fixture: 'timelock_beside');
+      expect(postedId(waits), isNot(postedId(near)));
       for (final fixture in const [
         'incoming',
         'confirmed',
@@ -153,6 +156,17 @@ void main() {
       final (walletId, coins) = bridge.timelocksPosted.single;
       expect(walletId, 'w1');
       expect(coins, opened.opened);
+    });
+
+    test('says the others when the vault cannot record one', () async {
+      final opened = _due('w1', fixture: 'timelock_open');
+      final bridge = _vault()
+        ..timelocksDue = [opened, _due('w2')]
+        ..refusesTimelockPosted = true;
+      final service = FakeNotifications();
+      final app = await _app(bridge, service);
+      await app.read(syncAnnouncerProvider).timelocks();
+      expect(service.postedFor, ['w1', 'w2']);
     });
 
     test('says them with the details off, and lets the core word it', () async {

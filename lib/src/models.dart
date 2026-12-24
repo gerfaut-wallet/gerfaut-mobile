@@ -1253,6 +1253,7 @@ class TxNotice {
     this.payment,
     this.walletId,
     this.opened = const [],
+    this.beside = false,
   });
 
   factory TxNotice.fromJson(Map<String, dynamic> json) {
@@ -1266,6 +1267,7 @@ class TxNotice {
           : (walletId: id['wallet_id'] as String, txid: id['txid'] as String),
       walletId: json['wallet_id'] as String?,
       opened: [...?(json['opened'] as List?)?.cast<String>()],
+      beside: json['beside'] as bool? ?? false,
     );
   }
 
@@ -1285,6 +1287,10 @@ class TxNotice {
   /// On a notice that a path opened, what [GerfautBridge.timelockPosted]
   /// takes once it is posted. Empty on every other notice.
   final List<String> opened;
+
+  /// On a timelock notice, whether another coin of the wallet was said
+  /// that opens sooner, or is open: this one goes beside that notice.
+  final bool beside;
 }
 
 /// Where the live watch stands.

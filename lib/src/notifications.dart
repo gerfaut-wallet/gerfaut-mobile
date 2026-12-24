@@ -288,7 +288,8 @@ int noticeId(String key) {
 /// line that counts the rest of a wallet's sync takes the place of the
 /// last one, and so does the line that says more is waiting. A timelock
 /// takes the place of the last one said of its wallet, and of no
-/// transaction.
+/// transaction; one that goes beside a more pressing one has a place of
+/// its own ([TxNotice.beside]).
 int postedId(TxNotice notice) {
   final payment = notice.payment;
   if (payment != null) {
@@ -299,6 +300,7 @@ int postedId(TxNotice notice) {
   return noticeId(switch (notice.kind) {
     NoticeKind.transaction => 'more:$walletId',
     NoticeKind.dropped => 'gone:$walletId',
+    NoticeKind.timelock when notice.beside => 'timelock-beside:$walletId',
     NoticeKind.timelock => 'timelock:$walletId',
   });
 }
@@ -330,7 +332,12 @@ Future<void> postTimelocks(
     await postNotices(service, [notice]);
     final walletId = notice.walletId;
     if (walletId == null || notice.opened.isEmpty) continue;
-    await bridge.timelockPosted(walletId, notice.opened);
+    try {
+      await bridge.timelockPosted(walletId, notice.opened);
+    } catch (_) {
+      // The vault could not record it, or the wallet is gone. The notices
+      // left were handed out already: stopping here would lose them.
+    }
   }
 }
 

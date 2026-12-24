@@ -1411,6 +1411,8 @@ mod tests {
             kind,
             id: None,
             wallet_id: None,
+            opened: Vec::new(),
+            beside: false,
         };
         let cores = vec![
             line(notice::MORE_TRANSACTIONS, notice::NoticeKind::Transaction),
