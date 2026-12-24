@@ -136,6 +136,25 @@ void main() {
       expect(service.posted, hasLength(1));
     });
 
+    test('tells the core a path opened once it is posted', () async {
+      final opened = _due('w1', fixture: 'timelock_open');
+      final bridge = _vault()..timelocksDue = [opened, _due('w2')];
+      final service = FakeNotifications()..refuses = true;
+      final app = await _app(bridge, service);
+      await app.read(syncAnnouncerProvider).timelocks();
+      expect(bridge.timelocksPosted, isEmpty);
+
+      // The core hands it out again, since nothing said it was posted.
+      service.refuses = false;
+      bridge.timelocksDue = [opened, _due('w2')];
+      await app.read(syncAnnouncerProvider).timelocks();
+      expect(service.postedFor, ['w1', 'w2']);
+      expect(opened.opened, isNotEmpty);
+      final (walletId, coins) = bridge.timelocksPosted.single;
+      expect(walletId, 'w1');
+      expect(coins, opened.opened);
+    });
+
     test('says them with the details off, and lets the core word it', () async {
       final bridge = _vault();
       final app = await _app(bridge, FakeNotifications());

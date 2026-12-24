@@ -319,6 +319,21 @@ Future<void> postNotices(
   }
 }
 
+/// Posts the timelocks the core has to say now, and tells it once a path
+/// that opened is posted: until then the core says the opening again.
+Future<void> postTimelocks(
+  GerfautBridge bridge,
+  NotificationService service,
+  NoticeContext context,
+) async {
+  for (final notice in await bridge.timelockNotices(context)) {
+    await postNotices(service, [notice]);
+    final walletId = notice.walletId;
+    if (walletId == null || notice.opened.isEmpty) continue;
+    await bridge.timelockPosted(walletId, notice.opened);
+  }
+}
+
 /// The title of a notice said without the core: the app's name.
 const String fallbackTitle = 'Gerfaut';
 
@@ -431,7 +446,7 @@ Future<void> announceTimelocksFromVault(
   final context = await _contextFromVault(bridge, settings);
   // Asked last: nothing comes between the answer and the core.
   if (await isDisguised()) return;
-  await postNotices(service, await bridge.timelockNotices(context));
+  await postTimelocks(bridge, service, context);
 }
 
 /// What a notice may say, read from the vault by an isolate that has no
@@ -517,10 +532,7 @@ class SyncAnnouncer {
       // disguise.
       final face = _ref.read(disguiseProvider);
       if (!face.loaded || face.disguised) return;
-      await postNotices(
-        service,
-        await _ref.read(bridgeProvider).timelockNotices(context),
-      );
+      await postTimelocks(_ref.read(bridgeProvider), service, context);
     } catch (_) {
       // A notification that cannot be posted is not a failed sync.
     }

@@ -1915,6 +1915,13 @@ class FakeBridge implements GerfautBridge {
   /// gone, as the core records them.
   List<TxNotice> timelocksDue = [];
 
+  /// The paths that opened the app said it posted, by wallet.
+  final List<(String, List<String>)> timelocksPosted = [];
+
+  @override
+  Future<void> timelockPosted(String walletId, List<String> opened) async =>
+      timelocksPosted.add((walletId, opened));
+
   /// Every time they were asked for, with what they could say.
   final List<NoticeContext> timelockAsks = [];
 

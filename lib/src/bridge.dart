@@ -302,8 +302,15 @@ abstract class GerfautBridge {
   /// off the same budget as [liveNotices]. What it answers is recorded
   /// as said and never answered again, to any isolate: ask only when it
   /// can be posted, neither disguised nor refused by the system, and
-  /// post it all. Empty while [Preferences.notifyTimelocks] is off.
+  /// post it all. A path that opened is answered again until
+  /// [timelockPosted] says it was posted. Empty while
+  /// [Preferences.notifyTimelocks] is off.
   Future<List<TxNotice>> timelockNotices(NoticeContext context);
+
+  /// Records as said the paths that opened of a notice of
+  /// [timelockNotices] once it is posted: its [TxNotice.opened], for its
+  /// wallet.
+  Future<void> timelockPosted(String walletId, List<String> opened);
   Future<void> removeWallet(String id);
   Future<Settings> getSettings();
   Future<void> setActiveNetwork(Network network);
@@ -752,6 +759,11 @@ class RustBridge implements GerfautBridge {
       contextJson: jsonEncode(context.toJson()),
     );
     return _list(raw).map(TxNotice.fromJson).toList();
+  }
+
+  @override
+  Future<void> timelockPosted(String walletId, List<String> opened) async {
+    _ok(await rust.timelockPosted(id: walletId, opened: opened));
   }
 
   @override
