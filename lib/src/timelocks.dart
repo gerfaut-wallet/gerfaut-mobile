@@ -52,6 +52,19 @@ String thresholdWords(TimelockThreshold threshold) => switch (threshold.unit) {
   ThresholdUnit.blocks => formatBlocks(threshold.value),
 };
 
+/// The alerts of its own a wallet comes back with from a backup, where
+/// nothing on this device chose them.
+String ownAlertsWords(WalletTimelockAlerts own) {
+  if (!own.enabled) return 'Comes back with its timelock alerts off.';
+  final chosen = [
+    if (own.threshold case final threshold?)
+      'under ${thresholdWords(threshold)}',
+    if (own.paths case final paths?)
+      paths == AlertPaths.recovery ? 'recovery only' : 'all paths',
+  ];
+  return 'Comes back with timelock alerts of its own: ${chosen.join(', ')}.';
+}
+
 // --- the settings ------------------------------------------------------
 
 /// The timelock alerts of every wallet, as the screens show them: a

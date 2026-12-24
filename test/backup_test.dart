@@ -1720,6 +1720,51 @@ void main() {
       );
     });
 
+    testWidgets('a wallet with timelock alerts of its own says so', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      BackupWalletPreview wallet(int index, WalletTimelockAlerts? own) =>
+          BackupWalletPreview(
+            index: index,
+            name: 'Wallet $index',
+            network: Network.signet,
+            kind: SingleAddressKind(address: 'tb1qexample$index'),
+            alreadyWatched: false,
+            timelockAlerts: own,
+          );
+      final bridge = FakeBridge()
+        ..onPreviewBackup = (_, _) => BackupPreview(
+          createdAt: 1755000000,
+          hasSettings: false,
+          wallets: [
+            wallet(0, const WalletTimelockAlerts(enabled: false)),
+            wallet(
+              1,
+              const WalletTimelockAlerts(
+                threshold: TimelockThreshold(ThresholdUnit.days, 60),
+                paths: AlertPaths.recovery,
+              ),
+            ),
+            wallet(2, null),
+          ],
+        );
+      await openBackup(tester, bridge);
+
+      expect(
+        find.text('Comes back with its timelock alerts off.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Comes back with timelock alerts of its own: under 60 days, '
+          'recovery only.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Comes back'), findsNWidgets(2));
+    });
+
     testWidgets('servers behind TLS carry no warning', (tester) async {
       useTallSurface(tester);
       final bridge = FakeBridge();

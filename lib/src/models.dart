@@ -3891,6 +3891,7 @@ class BackupWalletPreview {
     return BackupWalletPreview(
       index: json['index'] as int,
       name: json['name'] as String,
+    this.timelockAlerts,
       network: Network.fromId(json['network'] as String),
       kind: WalletKind.fromJson(json['kind'] as Map<String, dynamic>),
       alreadyWatched: json['already_watched'] as bool,
@@ -3902,6 +3903,11 @@ class BackupWalletPreview {
   final int index;
   final String name;
   final Network network;
+      timelockAlerts: json['timelock_alerts'] == null
+          ? null
+          : WalletTimelockAlerts.fromJson(
+              json['timelock_alerts'] as Map<String, dynamic>,
+            ),
   final WalletKind kind;
 
   /// The same material is already watched here: restoring it again
@@ -3925,6 +3931,10 @@ class BackupWalletPreview {
 
 /// What a backup holds, listed before anything is added.
 class BackupPreview {
+  /// The timelock alerts of its own it comes back with, the settings of
+  /// the backup applied or not. Null when it follows the settings.
+  final WalletTimelockAlerts? timelockAlerts;
+
   const BackupPreview({
     required this.createdAt,
     required this.wallets,
