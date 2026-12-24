@@ -271,7 +271,7 @@ void main() {
       );
       expect(
         tester.getSemantics(_inTotal(find.byType(MergeSemantics))).label,
-        allOf(contains('ALL WALLETS'), contains('Not synced yet')),
+        allOf(contains('All wallets'), contains('Not synced yet')),
       );
       semantics.dispose();
     });
@@ -393,9 +393,7 @@ void main() {
       );
       final row = tester.getRect(find.byType(WalletRow).first);
 
-      ProviderScope.containerOf(
-        tester.element(find.byType(Scaffold).first),
-      ).read(maskedProvider.notifier).toggle();
+      await tester.tap(find.byTooltip('Hide balances'));
       await tester.pumpAndSettle();
       // One line, whatever stood there, and nothing under it moved.
       expect(_inTotal(find.text('pending')).hitTestable(), findsOneWidget);
@@ -406,6 +404,86 @@ void main() {
       expect(tester.getSemantics(total).label, isNot(matches(r'\d')));
       expect(tester.getRect(find.byType(WalletRow).first), row);
       semantics.dispose();
+    });
+  });
+
+  group('the eye beside the total', () {
+    testWidgets('hides every amount and shows them again, in one tap', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final bridge = _home([
+        makeMeta(id: 'w1', totalSats: 123456, lastSync: _stamp),
+        makeMeta(id: 'w2', name: 'Vault', totalSats: 7000, lastSync: _stamp),
+      ]);
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+      );
+      final digits = find.textContaining(
+        RegExp(r'\d\.\d{8}'),
+        findRichText: true,
+      );
+      // The total, and the balance of each row.
+      expect(digits, findsNWidgets(3));
+
+      final eye = find.byTooltip('Hide balances');
+      final place = tester.getRect(eye);
+      expect(tester.getSize(eye), const Size.square(48));
+      expect(
+        tester.getSemantics(eye),
+        isSemantics(tooltip: 'Hide balances', isButton: true),
+      );
+
+      await tester.tap(eye);
+      await tester.pumpAndSettle();
+      expect(container.read(maskedProvider), isTrue);
+      expect(bridge.preferences.masked, isTrue);
+      expect(digits, findsNothing);
+      expect(findMasked(), findsNWidgets(3));
+
+      // The same place under the finger, and the way back.
+      expect(tester.getRect(find.byTooltip('Show balances')), place);
+      await tester.tap(find.byTooltip('Show balances'));
+      await tester.pumpAndSettle();
+      expect(container.read(maskedProvider), isFalse);
+      expect(digits, findsNWidgets(3));
+      semantics.dispose();
+    });
+
+    testWidgets('fits a small screen at twice the text size', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final bridge =
+          _home([
+              makeMeta(id: 'w1', totalSats: 1000000000, lastSync: _stamp),
+              makeMeta(
+                id: 'w2',
+                name: 'A vault with a long name',
+                totalSats: 234567890,
+                lastSync: _stamp,
+              ),
+            ])
+            ..total = const TotalBalance(
+              network: Network.mainnet,
+              totalSats: 1234567890,
+              wallets: 2,
+              unsynced: 0,
+              pending: PendingTotal(incomingSats: 5000000, outgoingSats: 41150),
+            );
+      await tester.pumpWidget(_app(bridge));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final figure = tester.getRect(
+        _inTotal(find.textContaining('12.34567890', findRichText: true)),
+      );
+      final eye = tester.getRect(find.byTooltip('Hide balances'));
+      expect(figure.right, lessThanOrEqualTo(eye.left));
+      expect(eye.right, lessThanOrEqualTo(320));
     });
   });
 

@@ -21,6 +21,7 @@ import '../widgets/graduation.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/list_row.dart';
 import '../widgets/load_failure.dart';
+import '../widgets/mask_button.dart';
 import '../widgets/mask_unsaved_notice.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
@@ -646,6 +647,12 @@ class _AllWallets extends ConsumerWidget {
   /// The rows under it, in their order.
   final List<WalletMeta> wallets;
 
+  /// What the button beside the figure takes above and under it, and
+  /// where the button stops so that its icon, not its target, ends on
+  /// the margin of the page.
+  static const double _figureInset = 5;
+  static const double _outdent = GerfautSpacing.xs;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
@@ -657,59 +664,52 @@ class _AllWallets extends ConsumerWidget {
     final network = ref.watch(settingsProvider).value?.activeNetwork;
     final total = read.value?.network == network ? read.value : null;
     if (read.hasError && total == null) return const SizedBox.shrink();
-    final behind = total?.unsynced ?? 0;
-    final known = total != null && total.known;
-    final pending = known ? total.pending : null;
     return Padding(
       key: const ValueKey('all-wallets'),
       padding: const EdgeInsets.fromLTRB(
         GerfautSpacing.md,
         GerfautSpacing.md,
-        GerfautSpacing.md,
+        _outdent,
         0,
       ),
-      child: MergeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FieldLabel('All wallets', tokens: tokens),
-            const SizedBox(height: GerfautSpacing.sm),
-            BalanceAmount(
-              sats: known ? total.totalSats : 0,
-              // Unknown, the figure is a dash and the network prices
-              // nothing: it only says whether a value will follow.
-              network: total?.network ?? network ?? Network.mainnet,
-              // Nothing read yet, or no wallet synced: the zero of the
-              // vault is no answer. A hidden amount stays hidden either
-              // way.
-              unknown: !known,
-              // Not "Syncing…": nothing may be running, and the rows
-              // say what is.
-              unknownWords: 'Not synced yet',
-            ),
-            if (pending != null) ...[
-              const SizedBox(height: GerfautSpacing.xs),
-              PendingTotalAmount(pending: pending),
-            ],
-            if (known && behind > 0) ...[
-              const SizedBox(height: GerfautSpacing.xs),
-              Text(
-                behind == 1
-                    ? '1 wallet not synced yet'
-                    : '$behind wallets not synced yet',
-                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Said with the figure, which it names.
+          ExcludeSemantics(child: FieldLabel('All wallets', tokens: tokens)),
+          const SizedBox(height: GerfautSpacing.sm - _figureInset),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: _figureInset),
+                  child: MergeSemantics(
+                    child: Semantics(
+                      label: 'All wallets',
+                      child: _figure(tokens, total, network),
+                    ),
+                  ),
+                ),
               ),
+              const MaskButton(),
             ],
-            // Blank while the figure is a dash or a mask: how a sum is
-            // spread is hidden with the sum. Blank too when the parts do
-            // not make the figure, two wallets sharing a coin that the
-            // total counts once. It stands from two wallets on, whatever
-            // they hold, so being there says nothing.
-            if (wallets.length > 1) ...[
-              const SizedBox(height: GerfautSpacing.gutter),
-              ShareRuler(
+          ),
+          // Blank while the figure is a dash or a mask: how a sum is
+          // spread is hidden with the sum. Blank too when the parts do
+          // not make the figure, two wallets sharing a coin that the
+          // total counts once. It stands from two wallets on, whatever
+          // they hold, so being there says nothing.
+          if (wallets.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(
+                top: GerfautSpacing.gutter,
+                right: GerfautSpacing.md - _outdent,
+              ),
+              child: ShareRuler(
                 shares:
-                    known &&
+                    total != null &&
+                        total.known &&
                         !ref.watch(maskedProvider) &&
                         wallets.fold(
                               0,
@@ -722,10 +722,47 @@ class _AllWallets extends ConsumerWidget {
                       ]
                     : const [],
               ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
+    );
+  }
+
+  /// The figure, and under it what qualifies it.
+  Widget _figure(GerfautTokens tokens, TotalBalance? total, Network? network) {
+    final known = total != null && total.known;
+    final pending = known ? total.pending : null;
+    final behind = total?.unsynced ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        BalanceAmount(
+          sats: known ? total.totalSats : 0,
+          // Unknown, the figure is a dash and the network prices
+          // nothing: it only says whether a value will follow.
+          network: total?.network ?? network ?? Network.mainnet,
+          // Nothing read yet, or no wallet synced: the zero of the
+          // vault is no answer. A hidden amount stays hidden either
+          // way.
+          unknown: !known,
+          // Not "Syncing…": nothing may be running, and the rows
+          // say what is.
+          unknownWords: 'Not synced yet',
+        ),
+        if (pending != null) ...[
+          const SizedBox(height: GerfautSpacing.xs),
+          PendingTotalAmount(pending: pending),
+        ],
+        if (known && behind > 0) ...[
+          const SizedBox(height: GerfautSpacing.xs),
+          Text(
+            behind == 1
+                ? '1 wallet not synced yet'
+                : '$behind wallets not synced yet',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
+        ],
+      ],
     );
   }
 }

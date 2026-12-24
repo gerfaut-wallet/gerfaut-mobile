@@ -20,6 +20,7 @@ import 'package:gerfaut/src/vault_key.dart';
 import 'package:gerfaut/src/window.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/amounts.dart';
+import 'package:gerfaut/widgets/app_bar.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
 import 'package:gerfaut/widgets/brand.dart';
 import 'package:gerfaut/widgets/buttons.dart';
@@ -1169,11 +1170,15 @@ void main() {
 
     // Two glyphs in the bar: what is used on the way past, and the way
     // to everything else.
-    expect(find.byTooltip('Sync'), findsOneWidget);
-    expect(find.byTooltip('More'), findsOneWidget);
+    Finder inBar(String tooltip) => find.descendant(
+      of: find.byType(GerfautAppBar),
+      matching: find.byTooltip(tooltip),
+    );
+    expect(inBar('Sync'), findsOneWidget);
+    expect(inBar('More'), findsOneWidget);
     expect(find.byTooltip('Settings'), findsNothing);
     expect(find.byTooltip('Broadcast'), findsNothing);
-    expect(find.byTooltip('Hide balances'), findsNothing);
+    expect(inBar('Hide balances'), findsNothing);
 
     await openMenu(tester);
     const order = ['Hide balances', 'Broadcast', 'Settings'];
@@ -1231,9 +1236,10 @@ void main() {
     expect(findMasked(), findsWidgets);
     expect(bridge.preferences.masked, isTrue);
 
-    // The entry now offers the way back, under the other label.
+    // The entry now offers the way back, under the other label, and so
+    // does the button beside the total.
     await openMenu(tester);
-    expect(find.byIcon(LucideIcons.eye), findsOneWidget);
+    expect(find.byIcon(LucideIcons.eye), findsNWidgets(2));
     await tester.tap(find.text('Show balances'));
     await tester.pumpAndSettle();
 

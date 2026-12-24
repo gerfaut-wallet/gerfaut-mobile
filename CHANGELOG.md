@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Gerfaut marks an address "Reused" once at least two transactions have paid it, change addresses included. The mark shows on the Receive screen, on the coins of the UTXOs tab, and under your own addresses in a transaction. The Receive screen says how many there are and what it changes: anyone who knows such an address can link its payments together, and your bitcoin is not at risk. "Show them" lists only those. A payment still in the mempool counts, and one that was replaced does not. A wallet with a single address has no mark, only a line with the number of transactions that paid it. Everything is worked out on your device, without any new request to a server.
 
 - While a transaction waits for its first block, the home screen says under the total what is coming in and what is going out, on a line each. The total already counts both. A payment from one of your wallets to another only shows its fee.
+- An eye next to the total hides every amount in one tap, and another tap brings them back. It is the same setting as "Hide balances" in the menu.
 ### Changed
 
 - The home screen shows the total of your wallets as its largest figure, above a single list with a row for each wallet. From two wallets on, a ruler under the total shows the share of each, over its name when there is room for it. It is blank while balances are hidden, and also when two wallets hold the same coin. A timelock alert or a failed sync is written under the wallet it concerns.
