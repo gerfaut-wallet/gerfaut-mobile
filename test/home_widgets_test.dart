@@ -1005,6 +1005,56 @@ void main() {
       expect(board.data[WidgetKeys.balanceRowFigure(1)], isNull);
     });
 
+    group('what changes while the price is awaited', () {
+      /// One run with the price and the balance placed, [meanwhile]
+      /// happening before the price lands.
+      Future<FakeWidgetBoard> run(
+        void Function(FakeBridge bridge) meanwhile,
+      ) async {
+        final bridge = prefBridge(const {'widgets.balances': '1'});
+        bridge.onFetchPrice = (_, _) {
+          meanwhile(bridge);
+          return _quote;
+        };
+        final board = FakeWidgetBoard(
+          installed: {HomeWidgets.price, HomeWidgets.balance},
+        );
+        await refreshWidgets(
+          bridge: bridge,
+          board: board,
+          bootstrap: () async {},
+          now: _now,
+        );
+        // The price landed: [meanwhile] had its turn.
+        expect(board.data[WidgetKeys.priceFigure], isNotNull);
+        return board;
+      }
+
+      test('amounts hidden stay hidden', () async {
+        final board = await run((bridge) {
+          bridge.settings = prefBridge(const {
+            'widgets.balances': '1',
+          }, kPreferences.copyWith(masked: true)).settings;
+        });
+        expect(board.data[WidgetKeys.balanceTotal], maskedValue);
+        expect(board.data[WidgetKeys.balanceRowFigure(1)], maskedValue);
+      });
+
+      test('a lock set leaves no name and no figure', () async {
+        final board = await run((bridge) {
+          bridge.lock = const AppLock(kind: LockKind.pin, biometric: false);
+        });
+        expect(board.data[WidgetKeys.balanceTotal], maskedValue);
+        expect(board.data[WidgetKeys.balanceRowName(1)], isNull);
+      });
+
+      test('a wallet removed leaves the list', () async {
+        final board = await run((bridge) => bridge.wallets.removeAt(0));
+        expect(board.data[WidgetKeys.balanceRowName(1)], 'Spending');
+        expect(board.data[WidgetKeys.balanceRowName(2)], isNull);
+      });
+    });
+
     test('fetches only what the placed widgets need', () async {
       final bridge = _bridge();
       var priceAsks = 0;
