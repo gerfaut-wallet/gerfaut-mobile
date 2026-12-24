@@ -1249,8 +1249,8 @@ class _RefusalBlock extends ConsumerWidget {
   }
 }
 
-/// The last word before anything leaves the device: the fee, and the
-/// fact that there is no way back.
+/// The last word before anything leaves the device: the fee, the fact
+/// that there is no way back, and the cautions that still stand.
 class _ConfirmDialog extends ConsumerWidget {
   const _ConfirmDialog({required this.preview});
 
@@ -1280,6 +1280,12 @@ class _ConfirmDialog extends ConsumerWidget {
         : 'It pays a fee of ${masked ? maskedValue : formatAmount(fee, unit)}'
               '${rate != null ? ' (${_rateFigure(preview, rate)}${preview.feeRateBasis == FeeRateBasis.exact ? '' : ' $_onceSigned'})' : ''}'
               '$ending';
+    final outputsOpen = preview.warnings.any(
+      (warning) => warning.kind == TxWarningKind.uncommittedOutputs,
+    );
+    final cautioned =
+        (preview.amountsDeclared && fee != null) ||
+        preview.warnings.any((w) => w.severity == TxSeverity.alert);
     return AlertDialog(
       // The fee line and the core's own words can run long, and more so
       // at a large text size: the dialog scrolls rather than overflows.
@@ -1313,6 +1319,26 @@ class _ConfirmDialog extends ConsumerWidget {
                 : 'Once the network has it, this cannot be undone.',
             style: tokens.bodySmall.copyWith(color: tokens.textMuted),
           ),
+          // The one caution that makes the outputs a suggestion: said
+          // again here, in red, where the send is decided.
+          if (outputsOpen) ...[
+            const SizedBox(height: GerfautSpacing.md),
+            GerfautNotice(
+              tone: NoticeTone.alert,
+              icon: _warningIcon(TxWarningKind.uncommittedOutputs),
+              message:
+                  'A signature in this transaction leaves some or all of its '
+                  'outputs open: whoever relays it can change where the '
+                  'money goes.',
+            ),
+          ],
+          if (cautioned) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              'The cautions listed on the preview still apply.',
+              style: tokens.bodySmall.copyWith(color: tokens.pending),
+            ),
+          ],
         ],
       ),
       actions: [
