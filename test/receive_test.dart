@@ -114,6 +114,21 @@ void main() {
       expect(find.text(notSynced), findsOneWidget);
     });
 
+    testWidgets('is not called unused either when the descriptor has only '
+        'that one', (tester) async {
+      useTallSurface(tester);
+      final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+      )..withoutWildcard.add('w1');
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ADDRESS · INDEX 0'), findsOneWidget);
+      expect(find.text(notSynced), findsOneWidget);
+    });
+
     testWidgets('is the watched one, with nothing to warn about, for a '
         'single address never synced', (tester) async {
       useTallSurface(tester);

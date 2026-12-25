@@ -311,7 +311,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                       // before: nothing to warn about.
                       shownBefore: !oneAddress && _shownBefore,
                       neverSynced:
-                          !oneAddress && meta != null && meta.lastSync == null,
+                          meta != null && !single && meta.lastSync == null,
                       offset: _offset,
                       gap: unusedInARow(list!, min(_offset, list.length - 1)),
                       hasNext: hasNext,
