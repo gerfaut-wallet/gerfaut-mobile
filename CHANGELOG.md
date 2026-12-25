@@ -74,7 +74,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - After a restore that moves a wallet's receive addresses forward, payments received long ago on those addresses are no longer announced as new.
 - Over Electrum, a large transaction could fail to go out on a slow connection, because all of it had to be sent within 20 seconds. That limit now starts again each time the server takes a part of it.
 - A wallet name no longer keeps invisible characters that change the order in which it is read, nor line breaks.
-- When two wallets hold the same coin and only one of them has seen it spent, the total no longer counts it.
+- When two wallets hold the same coin and only one of them has seen it spent in a block, the total no longer counts it.
 
 ### Security
 
