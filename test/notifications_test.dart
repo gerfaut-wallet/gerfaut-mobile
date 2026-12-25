@@ -57,6 +57,9 @@ class FakeNotifications implements NotificationService {
   /// What a notice waits for before it is posted, when set.
   Future<void>? posting;
 
+  /// Whether the system throws on whatever is posted.
+  bool refuses = false;
+
   @override
   Future<bool> deliverable() async => deliverableNow;
 
@@ -77,6 +80,7 @@ class FakeNotifications implements NotificationService {
     String? walletId,
   }) async {
     await posting;
+    if (refuses) throw StateError('the system posts nothing');
     posted.add((id: id, title: title, body: body));
     postedFor.add(walletId);
   }

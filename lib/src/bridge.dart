@@ -19,7 +19,8 @@ import 'rust/api.dart' as rust;
 /// unrecognized_input, private_material, invalid_input, too_many_parts,
 /// network_mismatch, wallet_not_found, duplicate_wallet, wrong_key,
 /// vault_in_use, vault, unreadable_backup, newer_format, sync,
-/// false_proof, broadcast, backend_unavailable, tor, descriptor, internal. The
+/// false_proof, broadcast, broadcast_unanswered, broadcast_unsent,
+/// backend_unavailable, tor, descriptor, internal. The
 /// bridge adds its own: not_initialized, bad_key, bad_json, random and
 /// live_running.
 class BridgeException implements Exception {
@@ -301,8 +302,15 @@ abstract class GerfautBridge {
   /// off the same budget as [liveNotices]. What it answers is recorded
   /// as said and never answered again, to any isolate: ask only when it
   /// can be posted, neither disguised nor refused by the system, and
-  /// post it all. Empty while [Preferences.notifyTimelocks] is off.
+  /// post it all. A path that opened is answered again until
+  /// [timelockPosted] says it was posted. Empty while
+  /// [Preferences.notifyTimelocks] is off.
   Future<List<TxNotice>> timelockNotices(NoticeContext context);
+
+  /// Records as said the paths that opened of a notice of
+  /// [timelockNotices] once it is posted: its [TxNotice.opened], for its
+  /// wallet.
+  Future<void> timelockPosted(String walletId, List<String> opened);
   Future<void> removeWallet(String id);
   Future<Settings> getSettings();
   Future<void> setActiveNetwork(Network network);
@@ -751,6 +759,11 @@ class RustBridge implements GerfautBridge {
       contextJson: jsonEncode(context.toJson()),
     );
     return _list(raw).map(TxNotice.fromJson).toList();
+  }
+
+  @override
+  Future<void> timelockPosted(String walletId, List<String> opened) async {
+    _ok(await rust.timelockPosted(id: walletId, opened: opened));
   }
 
   @override

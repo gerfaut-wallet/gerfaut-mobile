@@ -1231,6 +1231,54 @@ void main() {
     expect(primaryButton(tester, 'Broadcast').onPressed, isNotNull);
   });
 
+  // Neither is a refusal, and only the first may cost a second payment.
+  for (final (reason, error, message) in const [
+    (
+      'nobody answered for may have been sent',
+      BridgeException(
+        'broadcast_unanswered',
+        'mempool.space gave no verdict on the transaction: the server closed '
+            'the connection',
+      ),
+      'This transaction may have been sent. No server confirmed that it took '
+          'it. Sync before you pay again. Broadcasting this same transaction '
+          'again is safe.',
+    ),
+    (
+      'no server got was not sent',
+      BridgeException(
+        'broadcast_unsent',
+        'mempool.space did not take the transaction: host not found',
+      ),
+      'This transaction was not sent.',
+    ),
+    (
+      'without a Tor to send it through was not sent',
+      BridgeException('tor', 'tor: no Tor proxy answers at 127.0.0.1:9050'),
+      'This transaction was not sent.',
+    ),
+  ]) {
+    testWidgets('a transaction $reason', (tester) async {
+      useTallSurface(tester);
+      final bridge = FakeBridge()
+        ..onPreview = ((_, _) => makePreview())
+        ..onBroadcast = ((_, _) => throw error);
+      await tester.pumpWidget(broadcastApp(bridge));
+      await tester.pumpAndSettle();
+      await preview(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Broadcast').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text(message), findsOneWidget);
+      expect(find.text(error.message), findsOneWidget);
+      expect(find.textContaining('refused'), findsNothing);
+      // It can be sent again from where it stands.
+      expect(primaryButton(tester, 'Broadcast').onPressed, isNotNull);
+    });
+  }
+
   testWidgets('a side nobody can price totals n/a, not a short sum', (
     tester,
   ) async {

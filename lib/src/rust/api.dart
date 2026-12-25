@@ -179,10 +179,20 @@ Future<String> muteTimelockAlert({required String id, required bool muted}) =>
 /// `context_json` is a `notice::Context`. What it returns is recorded as
 /// said and never returned again, to any isolate: ask only when it can
 /// be posted, neither disguised nor refused by the system, and post it
-/// all. Returns a serialized `Vec<Notice>`, empty while the preference
+/// all. A notice with something in `opened`, a path that opened, is said
+/// again until [`timelock_posted`] is told it was posted. Returns a
+/// serialized `Vec<Notice>`, empty while the preference
 /// `notify_timelocks` is off.
 Future<String> timelockNotices({required String contextJson}) =>
     RustLib.instance.api.crateApiTimelockNotices(contextJson: contextJson);
+
+/// Records as said the paths that opened of a notice of
+/// [`timelock_notices`], once it is posted: `opened` as the notice
+/// carries it, for the wallet `id`.
+Future<String> timelockPosted({
+  required String id,
+  required List<String> opened,
+}) => RustLib.instance.api.crateApiTimelockPosted(id: id, opened: opened);
 
 Future<String> walletSnapshot({required String id}) =>
     RustLib.instance.api.crateApiWalletSnapshot(id: id);

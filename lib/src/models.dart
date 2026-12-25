@@ -1252,6 +1252,8 @@ class TxNotice {
     required this.kind,
     this.payment,
     this.walletId,
+    this.opened = const [],
+    this.behind = 0,
   });
 
   factory TxNotice.fromJson(Map<String, dynamic> json) {
@@ -1264,6 +1266,8 @@ class TxNotice {
           ? null
           : (walletId: id['wallet_id'] as String, txid: id['txid'] as String),
       walletId: json['wallet_id'] as String?,
+      opened: [...?(json['opened'] as List?)?.cast<String>()],
+      behind: json['behind'] as int? ?? 0,
     );
   }
 
@@ -1279,6 +1283,14 @@ class TxNotice {
   /// The wallet it is about, a line that counts the rest of a sync
   /// included; null for the line that says more is waiting.
   final String? walletId;
+
+  /// On a notice that a path opened, what [GerfautBridge.timelockPosted]
+  /// takes once it is posted. Empty on every other notice.
+  final List<String> opened;
+
+  /// On a timelock notice, how many others of the wallet, said before,
+  /// press as much or more: this one goes beside them.
+  final int behind;
 }
 
 /// Where the live watch stands.
@@ -3885,6 +3897,7 @@ class BackupWalletPreview {
     required this.alreadyWatched,
     this.refused,
     this.lastReceiveIndex,
+    this.timelockAlerts,
   });
 
   factory BackupWalletPreview.fromJson(Map<String, dynamic> json) {
@@ -3896,6 +3909,11 @@ class BackupWalletPreview {
       alreadyWatched: json['already_watched'] as bool,
       refused: json['refused'] as String?,
       lastReceiveIndex: json['last_receive_index'] as int?,
+      timelockAlerts: json['timelock_alerts'] == null
+          ? null
+          : WalletTimelockAlerts.fromJson(
+              json['timelock_alerts'] as Map<String, dynamic>,
+            ),
     );
   }
 
@@ -3918,6 +3936,10 @@ class BackupWalletPreview {
   /// the restore moves it further than it stands, which it does
   /// whichever wallets are chosen. Null when nothing is said of it.
   final int? lastReceiveIndex;
+
+  /// The timelock alerts of its own it comes back with, the settings of
+  /// the backup applied or not. Null when it follows the settings.
+  final WalletTimelockAlerts? timelockAlerts;
 
   /// Out of reach of the restore: already watched, or refused.
   bool get outOfReach => alreadyWatched || refused != null;

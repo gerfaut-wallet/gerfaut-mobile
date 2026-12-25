@@ -410,12 +410,22 @@ pub async fn mute_timelock_alert(id: String, muted: bool) -> String {
 /// `context_json` is a `notice::Context`. What it returns is recorded as
 /// said and never returned again, to any isolate: ask only when it can
 /// be posted, neither disguised nor refused by the system, and post it
-/// all. Returns a serialized `Vec<Notice>`, empty while the preference
+/// all. A notice with something in `opened`, a path that opened, is said
+/// again until [`timelock_posted`] is told it was posted. Returns a
+/// serialized `Vec<Notice>`, empty while the preference
 /// `notify_timelocks` is off.
 pub async fn timelock_notices(context_json: String) -> String {
     let context: notice::Context = try_json!(from_json(&context_json, "notice context"));
     let manager = try_json!(manager());
     reply(manager.timelock_notices(&context).await)
+}
+
+/// Records as said the paths that opened of a notice of
+/// [`timelock_notices`], once it is posted: `opened` as the notice
+/// carries it, for the wallet `id`.
+pub async fn timelock_posted(id: String, opened: Vec<String>) -> String {
+    let manager = try_json!(manager());
+    reply_ok(manager.timelock_posted(&id, &opened).await)
 }
 
 // --- views -------------------------------------------------------------
@@ -1401,6 +1411,8 @@ mod tests {
             kind,
             id: None,
             wallet_id: None,
+            opened: Vec::new(),
+            behind: 0,
         };
         let cores = vec![
             line(notice::MORE_TRANSACTIONS, notice::NoticeKind::Transaction),

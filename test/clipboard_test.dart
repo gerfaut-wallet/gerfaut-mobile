@@ -82,8 +82,13 @@ void main() {
     expect((plain.single.arguments as Map)['text'], _descriptor);
   });
 
-  test('the confirmation says the minute only when there is one', () {
-    expect(copiedWords('Copied', timed: true), 'Copied for 1 minute');
+  test('the confirmation says when the copy is cleared, if it is', () {
+    // The minute alone would not hold: behind another app, nothing is
+    // cleared before Gerfaut is back in front.
+    expect(
+      copiedWords('Copied', timed: true),
+      'Copied. Cleared after 1 minute, once you are back in Gerfaut.',
+    );
     expect(copiedWords('Copied', timed: false), 'Copied');
   });
 }

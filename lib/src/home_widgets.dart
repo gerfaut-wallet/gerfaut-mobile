@@ -745,8 +745,8 @@ Future<bool> priceWithoutStartingTor(GerfautBridge bridge) async {
 }
 
 /// What Android runs every quarter hour while widgets are placed and
-/// Gerfaut is closed: open the vault, read what the placed widgets
-/// show, fetch the price if one of them needs it, publish. It never
+/// Gerfaut is closed: open the vault, fetch the price if a placed
+/// widget needs it, read what the others show, publish. It never
 /// syncs the chain — balances and heights stay as of the last sync, and
 /// the line under them says so. Always answers true: the next run is
 /// soon enough for whatever did not work this time.
@@ -760,17 +760,6 @@ Future<bool> refreshWidgets({
     final installed = await board.installedWidgets();
     if (installed.isEmpty) return true;
     await bootstrap();
-    final settings = await bridge.getSettings();
-    final prefs = settings.appPrefs;
-    final shared = settings.preferences;
-    final network = settings.activeNetwork;
-    final wallets = await bridge.listWallets(network);
-    TotalBalance? counted;
-    try {
-      counted = await bridge.totalBalance(network);
-    } catch (_) {
-      // The wallets' own figures, added up, stand in.
-    }
     PriceQuote? quote;
     final table = await bridge.priceTable();
     if (installed.contains(HomeWidgets.price)) {
@@ -783,6 +772,20 @@ Future<bool> refreshWidgets({
       } catch (_) {
         // The last quote stays up, with the time it carries.
       }
+    }
+    // Read after the price, which can take minutes through Tor: amounts
+    // hidden, a lock set or a wallet removed meanwhile must not come
+    // back on the home screen.
+    final settings = await bridge.getSettings();
+    final prefs = settings.appPrefs;
+    final shared = settings.preferences;
+    final network = settings.activeNetwork;
+    final wallets = await bridge.listWallets(network);
+    TotalBalance? counted;
+    try {
+      counted = await bridge.totalBalance(network);
+    } catch (_) {
+      // The wallets' own figures, added up, stand in.
     }
     await WidgetFeed.write(
       board,

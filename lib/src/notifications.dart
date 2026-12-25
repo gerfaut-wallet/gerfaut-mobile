@@ -288,7 +288,8 @@ int noticeId(String key) {
 /// line that counts the rest of a wallet's sync takes the place of the
 /// last one, and so does the line that says more is waiting. A timelock
 /// takes the place of the last one said of its wallet, and of no
-/// transaction.
+/// transaction; one that goes beside more pressing ones has a place of
+/// its own ([TxNotice.behind]).
 int postedId(TxNotice notice) {
   final payment = notice.payment;
   if (payment != null) {
@@ -299,6 +300,8 @@ int postedId(TxNotice notice) {
   return noticeId(switch (notice.kind) {
     NoticeKind.transaction => 'more:$walletId',
     NoticeKind.dropped => 'gone:$walletId',
+    NoticeKind.timelock when notice.behind > 0 =>
+      'timelock-${notice.behind}:$walletId',
     NoticeKind.timelock => 'timelock:$walletId',
   });
 }
@@ -316,6 +319,26 @@ Future<void> postNotices(
       notice.body,
       walletId: notice.payment?.walletId ?? notice.walletId,
     );
+  }
+}
+
+/// Posts the timelocks the core has to say now, and tells it once a path
+/// that opened is posted: until then the core says the opening again.
+Future<void> postTimelocks(
+  GerfautBridge bridge,
+  NotificationService service,
+  NoticeContext context,
+) async {
+  for (final notice in await bridge.timelockNotices(context)) {
+    await postNotices(service, [notice]);
+    final walletId = notice.walletId;
+    if (walletId == null || notice.opened.isEmpty) continue;
+    try {
+      await bridge.timelockPosted(walletId, notice.opened);
+    } catch (_) {
+      // The vault could not record it, or the wallet is gone. The notices
+      // left were handed out already: stopping here would lose them.
+    }
   }
 }
 
@@ -431,7 +454,7 @@ Future<void> announceTimelocksFromVault(
   final context = await _contextFromVault(bridge, settings);
   // Asked last: nothing comes between the answer and the core.
   if (await isDisguised()) return;
-  await postNotices(service, await bridge.timelockNotices(context));
+  await postTimelocks(bridge, service, context);
 }
 
 /// What a notice may say, read from the vault by an isolate that has no
@@ -517,10 +540,7 @@ class SyncAnnouncer {
       // disguise.
       final face = _ref.read(disguiseProvider);
       if (!face.loaded || face.disguised) return;
-      await postNotices(
-        service,
-        await _ref.read(bridgeProvider).timelockNotices(context),
-      );
+      await postTimelocks(_ref.read(bridgeProvider), service, context);
     } catch (_) {
       // A notification that cannot be posted is not a failed sync.
     }

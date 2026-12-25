@@ -897,7 +897,11 @@ class _WalletRow extends StatelessWidget {
                           style: tokens.label.copyWith(color: tokens.textMuted),
                         ),
                       ),
-                    if (receiveWords(wallet) case final words?)
+                    for (final words in [
+                      ?receiveWords(wallet),
+                      if (wallet.timelockAlerts case final own?)
+                        ownAlertsWords(own),
+                    ])
                       Padding(
                         padding: const EdgeInsets.only(top: GerfautSpacing.xs),
                         child: Text(

@@ -5,6 +5,8 @@
 // without a widget. The order of the branches and the tone of their
 // state are the core's: nothing here sorts or colours.
 
+import 'dart:math' show max;
+
 import 'format.dart';
 import 'models.dart';
 
@@ -48,12 +50,23 @@ String describePolicy(PolicySnapshot snapshot) {
           .where((b) => b.role != BranchRole.primary)
           .toList();
       final sentences = <String>[
-        if (primaries.isNotEmpty) _primarySentence(primaries, snapshot),
+        // The everyday paths read as one sentence while a count says
+        // each of them right; one that has to be spelled out parts them.
+        if (primaries.every(_counted)) ...[
+          if (primaries.isNotEmpty) _primarySentence(primaries, snapshot),
+        ] else
+          for (final branch in primaries)
+            _counted(branch)
+                ? _primarySentence([branch], snapshot)
+                : _spelledSentence(branch, snapshot),
         for (final branch in others) _pathSentence(branch, snapshot),
       ];
       return sentences.join(' ');
   }
 }
+
+/// Whether a count of keys says who can spend on [branch].
+bool _counted(PolicyBranch branch) => _keyThreshold(branch.condition) != null;
 
 /// "Key A signs.", "Any 2 of 3 keys sign.", "Key A or Key C signs.",
 /// "Key A signs after block 801 432."
@@ -74,28 +87,25 @@ String _primarySentence(List<PolicyBranch> branches, PolicySnapshot snapshot) {
 }
 
 /// "A recovery key can spend once a coin has waited about 1 year.",
-/// "Any 2 of 3 emergency keys can spend after block 900 000.", "Another
-/// path needs a secret to spend."
+/// "Any 2 of 3 emergency keys can spend after block 900 000."
 String _pathSentence(PolicyBranch branch, PolicySnapshot snapshot) {
-  final subject = _pathSubject(branch);
-  final clause = _lockClause(branch);
-  if (branch.state is NeedsPreimage) {
-    return '$subject needs a secret to spend$clause.';
+  final threshold = _keyThreshold(branch.condition);
+  if (threshold == null || branch.state is NeedsPreimage) {
+    return _spelledSentence(branch, snapshot);
   }
-  return '$subject can spend$clause.';
+  return '${_pathSubject(branch, threshold)} can spend${_lockClause(branch)}.';
 }
 
 /// The keys of a path, named by the path's role: "A recovery key",
-/// "Both emergency keys", "Any 2 of 3 recovery keys", "Another path".
-String _pathSubject(PolicyBranch branch) {
-  final (k, n) = _keyShape(branch.condition);
+/// "Both emergency keys", "Any 2 of 3 recovery keys", "Another key".
+String _pathSubject(PolicyBranch branch, (int, int) threshold) {
+  final (k, n) = threshold;
   final role = switch (branch.role) {
     BranchRole.recovery => 'recovery',
     BranchRole.emergency => 'emergency',
     BranchRole.primary => 'primary',
     BranchRole.other => 'other',
   };
-  if (n == 0) return 'Another path';
   if (n == 1) {
     return branch.role == BranchRole.other
         ? 'Another key'
@@ -106,53 +116,87 @@ String _pathSubject(PolicyBranch branch) {
   return 'Any $k of $n $role keys';
 }
 
-/// How many keys a branch needs out of how many, read off the keys at
-/// the top of its condition: `(1, 1)` for a lone key, `(2, 3)` for a
-/// threshold of three keys, `(0, 0)` when no key is involved.
-(int, int) _keyShape(PolicyCondition condition) {
+/// The threshold of keys a condition comes down to, once its locks and
+/// secrets are set aside: `(1, 1)` for a lone key, `(2, 3)` for a
+/// threshold of three keys behind a lock. Null when no short phrase
+/// says it right: no key at all, or a threshold that is not alone in
+/// carrying what the branch needs.
+(int, int)? _keyThreshold(PolicyCondition condition) {
   switch (condition) {
     case KeyCondition():
       return (1, 1);
     case ThreshCondition(:final k, :final n, :final items):
-      final keys = items.whereType<KeyCondition>().length;
-      if (keys == items.length) return (k, n);
-      if (k == n) {
-        // An "and": the keys sign, the rest are locks or a hash. A
-        // nested threshold of keys inside it is the shape that counts.
-        for (final item in items) {
-          if (item is ThreshCondition) {
-            final shape = _keyShape(item);
-            if (shape.$2 > 0) return shape;
-          }
-        }
-        return (keys, keys);
+      if (items.every((item) => item is KeyCondition)) return (k, n);
+      if (k != n) return null;
+      final members = [
+        for (final item in items)
+          if (item is KeyCondition || item is ThreshCondition) item,
+      ];
+      if (members.length == 1) return _keyThreshold(members.single);
+      if (members.isEmpty || members.any((item) => item is ThreshCondition)) {
+        return null;
       }
-      return (k, n);
+      return (members.length, members.length);
     case AfterCondition() || OlderCondition() || PreimageCondition():
-      return (0, 0);
+      return null;
   }
+}
+
+/// The locks along the "and"s of a branch's condition: those no other
+/// way of meeting it goes around. `required` says less, that a lock
+/// holds the branch back: two locks either of which is enough both
+/// carry it. The core lists the locks of a branch in the order its
+/// condition names them, and that place tells them apart.
+List<PolicyTimelock> _lockedTogether(PolicyBranch branch) {
+  final together = <bool>[];
+  void walk(PolicyCondition condition, {required bool bound}) {
+    switch (condition) {
+      case AfterCondition() || OlderCondition():
+        together.add(bound);
+      case ThreshCondition(:final k, :final n, :final items):
+        for (final item in items) {
+          walk(item, bound: bound && k == n);
+        }
+      case KeyCondition() || PreimageCondition():
+        break;
+    }
+  }
+
+  walk(branch.condition, bound: true);
+  return [
+    for (final (position, lock) in branch.timelocks.indexed)
+      if (position < together.length && together[position]) lock,
+  ];
 }
 
 /// " once a coin has waited about 1 year", " after block 801 432",
 /// " after Mar 17, 2030 and once a coin has waited about 14 hours".
-/// Empty when nothing required holds the branch back.
+/// Empty when no lock holds every way of meeting the branch back.
 String _lockClause(PolicyBranch branch) {
-  final clauses = <String>[
-    for (final lock in branch.timelocks)
-      if (lock.required)
-        switch (lock.lock) {
-          RelativeTimelock(lock: BlocksLock(:final blocks)) =>
-            'once a coin has waited ${formatDuration(blocks * blockSeconds)}',
-          RelativeTimelock(lock: SecondsLock(:final seconds)) =>
-            'once a coin has waited ${formatDuration(seconds)}',
-          AbsoluteTimelock(lock: HeightLock(:final height)) =>
-            'after block ${groupThousands('$height')}',
-          AbsoluteTimelock(lock: TimeLock(:final unix)) =>
-            'after ${formatDate(unix)}',
-        },
+  final clauses = [
+    for (final lock in _lockedTogether(branch))
+      switch (lock.lock) {
+        RelativeTimelock(:final lock) => _waitClause(lock),
+        AbsoluteTimelock(:final lock) => 'after ${_absoluteWords(lock)}',
+      },
   ];
-  return clauses.isEmpty ? '' : ' ${_joinAnd(clauses)}';
+  return clauses.isEmpty ? '' : ' ${_join(clauses, 'and')}';
 }
+
+/// "once a coin has waited about 1 year".
+String _waitClause(RelativeLock lock) =>
+    'once a coin has waited ${formatDuration(_lockSeconds(lock))}';
+
+int _lockSeconds(RelativeLock lock) => switch (lock) {
+  BlocksLock(:final blocks) => blocks * blockSeconds,
+  SecondsLock(:final seconds) => seconds,
+};
+
+/// "block 801 432", "Mar 17, 2030".
+String _absoluteWords(AbsoluteLock lock) => switch (lock) {
+  HeightLock(:final height) => 'block ${groupThousands('$height')}',
+  TimeLock(:final unix) => formatDate(unix),
+};
 
 class _Subject {
   const _Subject(this.text, {required this.plural});
@@ -162,40 +206,23 @@ class _Subject {
 }
 
 /// Who signs on a branch: "Key A", "Keys A and B", "Any 2 of 3 keys".
-/// Null when the condition names no key.
+/// Null when no short phrase says it right.
 _Subject? _subjectOf(PolicyCondition condition, PolicySnapshot snapshot) {
-  switch (condition) {
-    case KeyCondition(:final keyId):
-      return _Subject(_keyLabel(keyId, snapshot), plural: false);
-    case ThreshCondition(:final k, :final n, :final items):
-      final keys = items.whereType<KeyCondition>().toList();
-      if (keys.length == items.length) {
-        if (k == n) return _keyList(keys, snapshot);
-        // One key out of several signs alone: the subject is singular.
-        if (k == 1) return _Subject('Any of $n keys', plural: false);
-        return _Subject('Any $k of $n keys', plural: true);
-      }
-      if (k == n) {
-        final parts = <_Subject>[
-          if (keys.isNotEmpty) _keyList(keys, snapshot),
-          for (final item in items)
-            if (item is ThreshCondition) ?_subjectOf(item, snapshot),
-        ];
-        if (parts.isEmpty) return null;
-        if (parts.length == 1) return parts.single;
-        return _Subject(
-          _joinAnd([for (final part in parts) part.text]),
-          plural: true,
-        );
-      }
-      return _Subject(
-        'Any $k of: ${items.map((i) => _noun(i, snapshot)).join(', ')}',
-        plural: true,
-      );
-    case AfterCondition() || OlderCondition() || PreimageCondition():
-      return null;
-  }
+  final threshold = _keyThreshold(condition);
+  if (threshold == null) return null;
+  final (k, n) = threshold;
+  if (k == n) return _keyList(_keysOf(condition), snapshot);
+  // One key out of several signs alone: the subject is singular.
+  if (k == 1) return _Subject('Any of $n keys', plural: false);
+  return _Subject('Any $k of $n keys', plural: true);
 }
+
+/// The keys a condition names, in the order it names them.
+List<KeyCondition> _keysOf(PolicyCondition condition) => switch (condition) {
+  KeyCondition() => [condition],
+  ThreshCondition(:final items) => [for (final item in items) ..._keysOf(item)],
+  _ => const [],
+};
 
 /// "Key A", "Keys A and B", "Keys A, B and C".
 _Subject _keyList(List<KeyCondition> keys, PolicySnapshot snapshot) {
@@ -206,18 +233,120 @@ _Subject _keyList(List<KeyCondition> keys, PolicySnapshot snapshot) {
     for (final key in keys)
       _keyLabel(key.keyId, snapshot).replaceFirst(RegExp(r'^Key '), ''),
   ];
-  return _Subject('Keys ${_joinAnd(letters)}', plural: true);
+  return _Subject('Keys ${_join(letters, 'and')}', plural: true);
 }
 
 String _keyLabel(String keyId, PolicySnapshot snapshot) =>
     snapshot.keyById(keyId)?.label ?? keyId;
 
 /// "a", "a and b", "a, b and c".
-String _joinAnd(List<String> items) {
-  if (items.isEmpty) return '';
-  if (items.length == 1) return items.single;
+String _join(List<String> items, String word) {
+  if (items.length < 2) return items.firstOrNull ?? '';
   final head = items.sublist(0, items.length - 1).join(', ');
-  return '$head and ${items.last}';
+  return '$head $word ${items.last}';
+}
+
+// --- a path spelled out -------------------------------------------------
+//
+// What no count of keys says right is written out, in the desktop app's
+// words.
+
+/// "Key B and (Key C or Key D) can spend once a coin has waited about 1
+/// year.", "Key B can spend with the secret behind a sha256 hash."
+String _spelledSentence(PolicyBranch branch, PolicySnapshot snapshot) {
+  final condition = branch.condition;
+  final clauses = [
+    for (final lock in _lockedTogether(branch)) _datedClause(lock),
+    if (branch.state is NeedsPreimage) ..._secretClauses(condition),
+  ];
+  final rest = _withoutClauses(condition);
+  final subject =
+      _subjectOf(condition, snapshot)?.text ??
+      (rest == null ? 'Anyone' : _capitalize(_phrase(rest, snapshot)));
+  final tail = clauses.isEmpty ? '' : ' ${_join(clauses, 'and')}';
+  return '$subject can spend$tail.';
+}
+
+String _capitalize(String text) =>
+    '${text.substring(0, 1).toUpperCase()}${text.substring(1)}';
+
+/// A lock with where the chain stands against it: "after block 801 432,
+/// about 10 days from now", "now that block 801 432 has passed".
+String _datedClause(PolicyTimelock timelock) {
+  switch (timelock.lock) {
+    case RelativeTimelock(:final lock):
+      return _waitClause(lock);
+    case AbsoluteTimelock(:final lock):
+      final at = _absoluteWords(lock);
+      switch (timelock.state) {
+        case UnlockedLock():
+          return 'now that $at has passed';
+        case LockedLock(:final remaining):
+          final seconds = secondsLeft(remaining);
+          return seconds == null
+              ? 'after $at'
+              : 'after $at, ${formatDuration(seconds)} from now';
+        case PerCoinLock() || NoCoinsLock():
+          return 'after $at';
+      }
+  }
+}
+
+/// The secrets a branch cannot be spent without: those along its
+/// "and"s, like the locks the clauses state.
+List<String> _secretClauses(PolicyCondition condition) => switch (condition) {
+  PreimageCondition() => ['with ${_secretWords(condition)}'],
+  ThreshCondition(:final k, :final n, :final items) when k == n => [
+    for (final item in items) ..._secretClauses(item),
+  ],
+  _ => const [],
+};
+
+String _secretWords(PreimageCondition condition) =>
+    'the secret behind a ${condition.hash} hash';
+
+/// The condition without what the clauses state: the locks and secrets
+/// along its "and"s. A lock under a threshold that can be met without it
+/// stays. Null when nothing is left, for a path with no key at all.
+PolicyCondition? _withoutClauses(PolicyCondition condition) {
+  switch (condition) {
+    case KeyCondition():
+      return condition;
+    case AfterCondition() || OlderCondition() || PreimageCondition():
+      return null;
+    case ThreshCondition(:final k, :final n, :final items):
+      if (k != n) return condition;
+      final kept = [for (final item in items) ?_withoutClauses(item)];
+      if (kept.length < 2) return kept.firstOrNull;
+      return ThreshCondition(k: kept.length, n: kept.length, items: kept);
+  }
+}
+
+/// A condition on one line, a threshold inside another in parentheses:
+/// "Key B and (any 2 of Key C, Key D, Key E)".
+String _phrase(PolicyCondition condition, PolicySnapshot snapshot) {
+  switch (condition) {
+    case KeyCondition(:final keyId):
+      return _keyLabel(keyId, snapshot);
+    case AfterCondition(:final lock):
+      return '${_absoluteWords(lock)} or later';
+    case OlderCondition(lock: BlocksLock(:final blocks)):
+      return 'a wait of ${formatBlocks(blocks)}';
+    case OlderCondition(lock: SecondsLock(:final seconds)):
+      return 'a wait of ${formatDuration(seconds)}';
+    case PreimageCondition():
+      return _secretWords(condition);
+    case ThreshCondition(:final k, :final n, :final items):
+      final parts = [
+        for (final item in items)
+          item is ThreshCondition
+              ? '(${_phrase(item, snapshot)})'
+              : _phrase(item, snapshot),
+      ];
+      if (k == n) return _join(parts, 'and');
+      if (k == 1) return _join(parts, 'or');
+      return 'any $k of ${parts.join(', ')}';
+  }
 }
 
 // --- the digest on the balance card -------------------------------------
@@ -266,7 +395,7 @@ String policyDigest(PolicySnapshot snapshot) {
               : 'No coins yet',
         NoCoinsBranch() => switch (_lockDuration(branch)) {
           final int seconds => '$name after ${formatDuration(seconds)}',
-          null => 'No coins yet',
+          null => '$name locked',
         },
         NeedsPreimage() => 'Needs a secret',
       };
@@ -365,18 +494,12 @@ String _lockedDigest(String name, PolicyBranch branch, Remaining until) {
   return lock == null ? '$name locked' : '$name after $lock';
 }
 
-/// "block 900 000" or "Mar 17, 2030": the first required absolute lock
-/// of a branch, in words; null when it has none.
+/// "block 900 000" or "Mar 17, 2030": the first absolute lock no way of
+/// meeting the branch goes around, in words; null when it has none.
 String? _absoluteLockText(PolicyBranch branch) {
-  for (final lock in branch.timelocks) {
-    if (!lock.required) continue;
-    switch (lock.lock) {
-      case AbsoluteTimelock(lock: HeightLock(:final height)):
-        return 'block ${groupThousands('$height')}';
-      case AbsoluteTimelock(lock: TimeLock(:final unix)):
-        return formatDate(unix);
-      case RelativeTimelock():
-        continue;
+  for (final lock in _lockedTogether(branch)) {
+    if (lock.lock case AbsoluteTimelock(:final lock)) {
+      return _absoluteWords(lock);
     }
   }
   return null;
@@ -390,21 +513,20 @@ bool _absoluteAhead(PolicyBranch branch) => branch.timelocks.any(
       lock.state is! UnlockedLock,
 );
 
-/// The full duration of the first required relative lock of a branch,
-/// in seconds; null when it has none.
+/// The longest relative lock every coin of a branch has to wait, in
+/// seconds: the wait that decides when one of them opens. Null without
+/// one, and when another lock can open the branch in its place: which
+/// of the two a coin waits for is not known here.
 int? _lockDuration(PolicyBranch branch) {
-  for (final lock in branch.timelocks) {
-    if (!lock.required) continue;
-    switch (lock.lock) {
-      case RelativeTimelock(lock: BlocksLock(:final blocks)):
-        return blocks * blockSeconds;
-      case RelativeTimelock(lock: SecondsLock(:final seconds)):
-        return seconds;
-      case AbsoluteTimelock():
-        continue;
-    }
+  final together = _lockedTogether(branch);
+  if (branch.timelocks.any((l) => l.required && !together.contains(l))) {
+    return null;
   }
-  return null;
+  final waits = [
+    for (final lock in together)
+      if (lock.lock case RelativeTimelock(:final lock)) _lockSeconds(lock),
+  ];
+  return waits.isEmpty ? null : waits.reduce(max);
 }
 
 // --- conditions ---------------------------------------------------------
@@ -442,7 +564,7 @@ ConditionLine describeCondition(
     );
   }
   final nouns = [for (final item in items) _noun(item, snapshot)];
-  if (k == n) return ConditionLine(_joinAnd(nouns));
+  if (k == n) return ConditionLine(_join(nouns, 'and'));
   if (k == 1) return ConditionLine('Any of ${nouns.join(', ')}');
   return ConditionLine('Any $k of ${nouns.join(', ')}');
 }
@@ -651,27 +773,11 @@ String? _dateOf(Remaining remaining) {
   return at == null ? null : formatDate(at);
 }
 
-/// (total − remaining) / total of the nearest coin against the branch's
-/// first required relative lock; null without one.
+/// (total − remaining) / total of the nearest coin against the wait of
+/// [_lockDuration]; null without one.
 double? _progress(PolicyBranch branch, Remaining next) {
-  for (final lock in branch.timelocks) {
-    if (!lock.required) continue;
-    final (int total, int? left) = switch (lock.lock) {
-      RelativeTimelock(lock: BlocksLock(:final blocks)) => (
-        blocks,
-        next.remainingBlocks ?? _blocksOf(next.remainingSeconds),
-      ),
-      RelativeTimelock(lock: SecondsLock(:final seconds)) => (
-        seconds,
-        next.remainingSeconds,
-      ),
-      AbsoluteTimelock() => (0, null),
-    };
-    if (total <= 0 || left == null) continue;
-    return ((total - left) / total).clamp(0.0, 1.0);
-  }
-  return null;
+  final total = _lockDuration(branch);
+  final left = secondsLeft(next);
+  if (total == null || total <= 0 || left == null) return null;
+  return ((total - left) / total).clamp(0.0, 1.0);
 }
-
-int? _blocksOf(int? seconds) =>
-    seconds == null ? null : seconds ~/ blockSeconds;
