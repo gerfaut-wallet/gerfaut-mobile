@@ -310,6 +310,8 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                       // One address to give is always the one shown
                       // before: nothing to warn about.
                       shownBefore: !oneAddress && _shownBefore,
+                      neverSynced:
+                          meta != null && !single && meta.lastSync == null,
                       offset: _offset,
                       gap: unusedInARow(list!, min(_offset, list.length - 1)),
                       hasNext: hasNext,
@@ -463,6 +465,7 @@ class _AddressBlock extends StatelessWidget {
     required this.single,
     required this.oneAddress,
     required this.shownBefore,
+    required this.neverSynced,
     required this.offset,
     required this.gap,
     required this.hasNext,
@@ -486,6 +489,10 @@ class _AddressBlock extends StatelessWidget {
   /// Shown before it reached the screen: on an earlier visit, after a
   /// restart too, or earlier in this one.
   final bool shownBefore;
+
+  /// Nothing was read from the chain yet: an address the wallet has only
+  /// derived is not one it knows to be unused.
+  final bool neverSynced;
   final int offset;
 
   /// The longest run of unused addresses before the one on offer.
@@ -509,6 +516,8 @@ class _AddressBlock extends StatelessWidget {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final label = single
         ? 'WATCHED ADDRESS'
+        : neverSynced
+        ? 'ADDRESS · INDEX ${entry.index}'
         : offset == 0
         ? 'NEXT UNUSED ADDRESS · INDEX ${entry.index}'
         : 'UNUSED ADDRESS · INDEX ${entry.index}';
@@ -591,13 +600,15 @@ class _AddressBlock extends StatelessWidget {
         // Still the first address nobody paid, so still the one offered:
         // whoever was shown it may have kept it. Read before copying; the
         // choice is the user's, so amber, and no block.
-        if (shownBefore) ...[
+        if (neverSynced || shownBefore) ...[
           const SizedBox(height: GerfautSpacing.md),
-          const GerfautNotice(
+          GerfautNotice(
             tone: NoticeTone.info,
-            message:
-                'This address may have been shown before. Make sure it was '
-                'not already used or given to someone.',
+            message: neverSynced
+                ? 'This wallet has not synced yet, so this address may already '
+                      'have been used. Sync before you share it.'
+                : 'This address may have been shown before. Make sure it was '
+                      'not already used or given to someone.',
           ),
         ],
         const SizedBox(height: GerfautSpacing.md),

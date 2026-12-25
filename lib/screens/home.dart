@@ -22,6 +22,7 @@ import '../widgets/icon_chip.dart';
 import '../widgets/list_row.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/mask_button.dart';
+import '../widgets/broadcast_failure_notice.dart';
 import '../widgets/mask_unsaved_notice.dart';
 import '../widgets/motion.dart';
 import '../widgets/notice.dart';
@@ -274,6 +275,7 @@ class HomeScreen extends ConsumerWidget {
             children: [
               const UpdateNotice(),
               const MaskUnsavedNotice(),
+              const BroadcastFailureNotice(),
               Expanded(
                 child: PinnedFoot(
                   page: bodyState == listState

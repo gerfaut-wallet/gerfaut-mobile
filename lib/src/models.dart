@@ -3483,6 +3483,9 @@ enum TxWarningKind {
   inputMismatch('input_mismatch'),
   feeUnknown('fee_unknown'),
   dustOutput('dust_output'),
+
+  /// Sats on an OP_RETURN: nobody can ever spend them.
+  burnedOutput('burned_output'),
   spendsWatched('spends_watched'),
 
   /// A signature made with SIGHASH_NONE or SIGHASH_SINGLE: it leaves

@@ -10,16 +10,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/app.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:gerfaut/screens/broadcast.dart';
+import 'package:gerfaut/screens/home.dart';
 import 'package:gerfaut/src/bridge.dart';
+import 'package:gerfaut/src/broadcast_desk.dart';
 import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/import_files.dart';
+import 'package:gerfaut/src/live.dart';
 import 'package:gerfaut/src/lock.dart';
+import 'package:gerfaut/src/lock.dart' as app show LockState;
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/src/state.dart';
 import 'package:gerfaut/src/disguise.dart';
 import 'package:gerfaut/src/tx_file.dart';
 import 'package:gerfaut/theme/tokens.dart';
 import 'package:gerfaut/widgets/amounts.dart';
+import 'package:gerfaut/widgets/broadcast_failure_notice.dart';
 import 'package:gerfaut/widgets/buttons.dart';
 import 'package:gerfaut/widgets/icon_chip.dart';
 import 'package:gerfaut/widgets/notice.dart';
@@ -106,6 +111,15 @@ FilledButton primaryButton(WidgetTester tester, String label) {
   return tester.widget<FilledButton>(
     find.ancestor(of: find.text(label), matching: find.byType(FilledButton)),
   );
+}
+
+/// A lock a test closes and opens by hand.
+class _HandLock extends LockController {
+  @override
+  app.LockState build() => const app.LockState(loaded: true);
+
+  void put({required bool locked}) =>
+      state = app.LockState(loaded: true, locked: locked);
 }
 
 void main() {
@@ -1055,6 +1069,279 @@ void main() {
       recentBroadcastsProvider(Network.mainnet).future,
     );
     expect(recent.map((b) => b.txid), [fakeTxid]);
+  });
+
+  testWidgets('an address paid outside the wallets is shown whole', (
+    tester,
+  ) async {
+    useTallSurface(tester);
+    const payee = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+    const change = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+    final bridge = FakeBridge()
+      ..onPreview = (_, _) => makePreview(
+        outputs: const [
+          TxOutputPreview(index: 0, valueSats: 90000, address: payee),
+          TxOutputPreview(
+            index: 1,
+            valueSats: 9000,
+            address: change,
+            wallet: WalletRef(id: 'w1', name: 'Cold storage'),
+            change: true,
+          ),
+        ],
+      );
+    await tester.pumpWidget(broadcastApp(bridge));
+    await tester.pumpAndSettle();
+    await preview(tester);
+
+    // Compared with what the signer shows, to the last character. The
+    // wallet's own keeps its short form.
+    expect(find.text(payee), findsOneWidget);
+    expect(find.text(change), findsNothing);
+  });
+
+  group('a send the screen did not wait for', () {
+    late Completer<BroadcastReport> answer;
+    late FakeBridge bridge;
+
+    /// The home page, Broadcast opened from its menu, a transaction on
+    /// its way.
+    Future<void> sendFromHome(WidgetTester tester) async {
+      useTallSurface(tester);
+      answer = Completer<BroadcastReport>();
+      bridge = FakeBridge()
+        ..onPreview = ((_, _) => makePreview())
+        ..onBroadcast = ((_, _) => answer.future);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: noRetry,
+          overrides: [
+            bridgeProvider.overrideWithValue(bridge),
+            disguiseServiceProvider.overrideWithValue(FakeDisguise()),
+            livePlatformProvider.overrideWithValue(FakeLivePlatform()),
+            lockProvider.overrideWith(_HandLock.new),
+          ],
+          child: MaterialApp(
+            theme: themeFrom(GerfautTokens.light, Brightness.light),
+            home: const HomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await pickFromMenu(tester, 'Broadcast');
+      await preview(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Broadcast').last);
+      // The dialog closes; the wheel of the button never settles.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Broadcasting…'), findsOneWidget);
+    }
+
+    /// The system's Back, or the lock: both take the route away.
+    Future<void> leave(WidgetTester tester) async {
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(BroadcastScreen), findsNothing);
+    }
+
+    const refused = 'The network refused this transaction.';
+    final refusal = coreFailure('broadcast', 'min relay fee not met');
+
+    testWidgets('says a refusal over the home page, until answered', (
+      tester,
+    ) async {
+      await sendFromHome(tester);
+      await leave(tester);
+      expect(find.text(refused), findsNothing);
+      answer.completeError(refusal);
+      await tester.pumpAndSettle();
+
+      expect(find.text(refused), findsOneWidget);
+      expect(find.textContaining('min relay fee not met'), findsOneWidget);
+      await tester.tap(find.text('Dismiss'));
+      await tester.pumpAndSettle();
+      expect(find.text(refused), findsNothing);
+    });
+
+    testWidgets('brings the transaction back, to send again', (tester) async {
+      await sendFromHome(tester);
+      await leave(tester);
+      answer.completeError(refusal);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Broadcast'));
+      await tester.pumpAndSettle();
+
+      // The transaction as it was, under the words of the refusal.
+      expect(find.text(refused), findsOneWidget);
+      expect(primaryButton(tester, 'Broadcast').onPressed, isNotNull);
+      // Read there: nothing is left to say over the home page, and the
+      // screen starts over next time.
+      await leave(tester);
+      expect(find.text(refused), findsNothing);
+      await pickFromMenu(tester, 'Broadcast');
+      expect(find.text('Preview'), findsOneWidget);
+    });
+
+    testWidgets('is found again, still on its way, then sent', (tester) async {
+      await sendFromHome(tester);
+      await leave(tester);
+      await openMenu(tester);
+      await tester.tap(find.text('Broadcast'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Broadcasting…'), findsOneWidget);
+
+      answer.complete(
+        BroadcastReport(txid: fakeTxid, backend: 'mempool.space', at: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Broadcast another'), findsOneWidget);
+      expect(find.byType(ToastView), findsNothing);
+    });
+
+    testWidgets('says it went through, wherever the user is', (tester) async {
+      await sendFromHome(tester);
+      await leave(tester);
+      answer.complete(
+        BroadcastReport(txid: fakeTxid, backend: 'mempool.space', at: 1),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Transaction broadcast'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
+    testWidgets('says a refusal again once the lock took the screen away', (
+      tester,
+    ) async {
+      await sendFromHome(tester);
+      answer.completeError(refusal);
+      await tester.pumpAndSettle();
+      expect(find.text(refused), findsOneWidget);
+
+      // Nobody may have been there to read it.
+      final lock = ProviderScope.containerOf(
+        tester.element(find.byType(HomeScreen, skipOffstage: false)),
+        listen: false,
+      ).read(lockProvider.notifier) as _HandLock;
+      lock.put(locked: true);
+      await leave(tester);
+      lock.put(locked: false);
+      await tester.pumpAndSettle();
+      expect(find.text(refused), findsOneWidget);
+      expect(find.text('Open Broadcast'), findsOneWidget);
+    });
+
+    test('never stands against the same transaction gone through', () async {
+      for (final refusedFirst in [true, false]) {
+        final sends = [
+          Completer<BroadcastReport>(),
+          Completer<BroadcastReport>(),
+        ];
+        final waiting = [...sends];
+        final container = ProviderContainer(
+          retry: noRetry,
+          overrides: [
+            bridgeProvider.overrideWithValue(
+              FakeBridge()..onBroadcast = (_, _) => waiting.removeAt(0).future,
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        final desk = container.read(broadcastDeskProvider.notifier);
+        unawaited(desk.send(makePreview(), '02'));
+        unawaited(desk.send(makePreview(), '02'));
+        final report = BroadcastReport(
+          txid: fakeTxid,
+          backend: 'mempool.space',
+          at: 1,
+        );
+        List<SendFailed> lost() => container.read(broadcastDeskProvider).lost;
+        if (refusedFirst) {
+          sends.first.completeError(refusal);
+          await pumpEventQueue();
+          expect(lost(), hasLength(1));
+          sends.last.complete(report);
+        } else {
+          sends.last.complete(report);
+          await pumpEventQueue();
+          sends.first.completeError(refusal);
+        }
+        await pumpEventQueue();
+        expect(lost(), isEmpty);
+      }
+    });
+
+    testWidgets('leaves the other networks free to send', (tester) async {
+      await sendFromHome(tester);
+      await leave(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeScreen)),
+        listen: false,
+      );
+      final first = answer;
+      answer = Completer<BroadcastReport>();
+      bridge.onPreview = (_, network) => makePreview(network: network);
+      await bridge.setActiveNetwork(Network.signet);
+      container.invalidate(settingsProvider);
+      await tester.pumpAndSettle();
+
+      // Its own screen: the transaction of the other network is not on it,
+      // and does not hold its button.
+      await pickFromMenu(tester, 'Broadcast');
+      await preview(tester);
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      await preview(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Broadcast'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Broadcast').last);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(bridge.broadcastHexes, hasLength(2));
+
+      // Refused meanwhile, the first is no word about the second: it is
+      // said over the home page.
+      first.completeError(coreFailure('broadcast_unanswered', 'no answer'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      const maybe = 'This transaction may have been sent.';
+      expect(find.text('Broadcasting…'), findsOneWidget);
+      expect(find.textContaining(maybe), findsNothing);
+      await leave(tester);
+      expect(find.textContaining(maybe), findsOneWidget);
+      expect(find.text('Open Broadcast'), findsNothing);
+
+      // The second one's failure does not hide it.
+      answer.completeError(refusal);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(maybe), findsOneWidget);
+      expect(find.text(refused), findsOneWidget);
+      await tester.tap(find.text('Dismiss').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(maybe), findsNothing);
+      expect(find.text(refused), findsOneWidget);
+    });
+
+    testWidgets('a refusal landing as the screen slides away is not lost', (
+      tester,
+    ) async {
+      await sendFromHome(tester);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      answer.completeError(refusal);
+      await tester.pumpAndSettle();
+      expect(find.byType(BroadcastScreen), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(BroadcastFailureNotice),
+          matching: find.text(refused),
+        ),
+        findsOneWidget,
+      );
+    });
   });
 
   testWidgets('sending asks first, then follows the transaction', (

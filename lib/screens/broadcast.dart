@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../src/bridge.dart';
+import '../src/broadcast_desk.dart';
 import '../src/documents.dart';
 import '../src/explorer.dart';
 import '../src/format.dart';
@@ -23,6 +24,7 @@ import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/explorer_link.dart';
 import '../widgets/facts.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/input_error.dart';
 import '../widgets/io_row.dart';
@@ -31,6 +33,7 @@ import '../widgets/paste_card.dart';
 import '../widgets/motion.dart';
 import '../widgets/op_return_preview.dart';
 import '../widgets/confirmation_pie.dart' show settledConfirmations;
+import '../widgets/toast.dart';
 import '../widgets/tx_diagram.dart';
 import 'scan.dart';
 import '../widgets/page_edges.dart';
@@ -90,9 +93,10 @@ const String _unreadableTransaction =
 /// the core's words when it had any.
 typedef _InputError = ({String headline, String? detail});
 
-/// Where the screen stands, from the input to the transaction sent. One
-/// value, so the steps cannot overlap: a preview is never on screen
-/// under a refusal of the input, nor a send under a decoding.
+/// Where the screen stands, from the input to the preview. One value, so
+/// the steps cannot overlap: a preview is never on screen under a refusal
+/// of the input. A send, and what came of it, is held out of the screen
+/// ([broadcastDeskProvider]) and shows over any of them.
 sealed class _BroadcastFlow {
   const _BroadcastFlow();
 }
@@ -109,59 +113,11 @@ final class _Decoding extends _BroadcastFlow {
   const _Decoding();
 }
 
-/// The preview, and how the last send failed when one did.
+/// The preview, before anything is sent.
 final class _Previewing extends _BroadcastFlow {
-  const _Previewing(this.preview, [this.failure]);
+  const _Previewing(this.preview);
 
   final TxPreview preview;
-  final _SendFailure? failure;
-}
-
-/// How a send that failed is named, with the core's own words. Only a
-/// failure known to come before any server had the transaction says it
-/// was not sent; one nobody can place counts as maybe gone, the reading
-/// that never leads to paying twice.
-typedef _SendFailure = ({String headline, String? advice, String detail});
-
-_SendFailure _sendFailure(String? kind, String detail) => switch (kind) {
-  'broadcast' => (
-    headline: 'The network refused this transaction.',
-    advice: null,
-    detail: detail,
-  ),
-  'broadcast_unsent' ||
-  'backend_unavailable' ||
-  'tor' ||
-  'invalid_input' ||
-  'private_material' ||
-  'network_mismatch' => (
-    headline: 'This transaction was not sent.',
-    advice: null,
-    detail: detail,
-  ),
-  _ => (
-    headline: 'This transaction may have been sent.',
-    advice:
-        'No server confirmed that it took it. Sync before you pay again. '
-        'Broadcasting this same transaction again is safe.',
-    detail: detail,
-  ),
-};
-
-/// The transaction is on its way to the backend.
-final class _Sending extends _BroadcastFlow {
-  const _Sending(this.preview);
-
-  final TxPreview preview;
-}
-
-/// The backend took it: the preview stays, under the card that follows
-/// it.
-final class _Sent extends _BroadcastFlow {
-  const _Sent(this.preview, this.record);
-
-  final TxPreview preview;
-  final RecentBroadcast record;
 }
 
 /// Broadcast a transaction somebody else signed: paste, import or scan
@@ -185,15 +141,34 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
 
   /// Taken by every move the user makes. An answer from the core comes
   /// back with the ticket of the move that asked for it, and lands only
-  /// if the user has not moved since: a preview or a send the user left
-  /// behind never comes back on screen.
+  /// if the user has not moved since: a preview the user left behind
+  /// never comes back on screen.
   int _ticket = 0;
+
+  late final BroadcastDesk _desk;
+
+  @override
+  void initState() {
+    super.initState();
+    _desk = ref.read(broadcastDeskProvider.notifier)..open(_inSight);
+  }
 
   @override
   void dispose() {
+    // Once the frame that takes the screen away is over: no provider
+    // changes within it.
+    final (desk, inSight) = (_desk, _inSight);
+    scheduleMicrotask(() => desk.leave(inSight));
     _inputController.dispose();
     super.dispose();
   }
+
+  /// In front of the user, for a send on [network]: not while it slides
+  /// away, when nobody would read what lands on it.
+  bool _inSight(Network network) =>
+      mounted &&
+      (ModalRoute.of(context)?.isActive ?? true) &&
+      ref.read(settingsProvider).value?.activeNetwork == network;
 
   /// The one way the screen moves. A move of the user's takes a new
   /// ticket; an answer passes the ticket it was asked under as
@@ -304,7 +279,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
 
   Future<void> _confirmAndSend(TxPreview preview) async {
     final hex = preview.hex;
-    if (hex == null || _flow is! _Previewing) return;
+    if (hex == null) return;
     final asked = _ticket;
     final confirmed = await showGerfautDialog<bool>(
       context: context,
@@ -312,52 +287,40 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
     );
     // A yes counts for the preview it was asked about, on screen still.
     if (confirmed != true || !mounted || asked != _ticket) return;
-    _go(_Sending(preview));
-    final ticket = _ticket;
-    // Held before the await: the vault keeps a transaction sent while
-    // the lock took the screen away, and the list is read again all the
-    // same, so its status is followed. `ref` dies with the screen.
-    final recent = ref.read(recentBroadcastsProvider(preview.network).notifier);
-    try {
-      final report = await ref
-          .read(bridgeProvider)
-          .broadcastTransaction(preview.network, hex);
-      final record = RecentBroadcast(
-        txid: report.txid,
-        network: preview.network,
-        hex: hex,
-        backend: report.backend,
-        at: report.at,
-      );
-      recent.reload();
-      _go(_Sent(preview, record), answering: ticket);
-    } on BridgeException catch (error) {
-      _go(
-        _Previewing(preview, _sendFailure(error.kind, error.message)),
-        answering: ticket,
-      );
-    } catch (error, stack) {
-      debugPrint('broadcast: $error\n$stack');
-      _go(
-        _Previewing(preview, _sendFailure(null, internalFailure)),
-        answering: ticket,
-      );
-    }
+    // Asked twice by two quick taps: one yes sends.
+    _ticket += 1;
+    final toast = Toast.of(context);
+    // The send lives on its own from here: the lock, or a way out, can
+    // take this screen before the answer.
+    final wentUnseen = await _desk.send(preview, hex);
+    if (wentUnseen) toast.show('Transaction broadcast');
   }
 
   /// Back to the input, keeping the text so it can be corrected.
-  void _back() => _go(const _Composing());
+  void _back() {
+    final network = ref.read(settingsProvider).value?.activeNetwork;
+    if (network != null) _desk.drop(network);
+    _go(const _Composing());
+  }
 
   /// A fresh start after a broadcast.
   void _another() {
     _inputController.clear();
-    _go(const _Composing());
+    _back();
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<GerfautTokens>()!;
     final network = ref.watch(settingsProvider).value?.activeNetwork;
+    // Another network is another chain: what is held for it stays there.
+    final send = switch (ref.watch(broadcastDeskProvider).held) {
+      final held? when held.preview.network == network => held,
+      _ => null,
+    };
+    if (send is SendDone || send is SendFailed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _desk.seen());
+    }
     return Scaffold(
       appBar: GerfautAppBar.text('Broadcast'),
       body: SafeArea(
@@ -369,20 +332,23 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
                     style: tokens.bodySmall.copyWith(color: tokens.textMuted),
                   ),
                 )
-              : switch (_flow) {
-                  _Composing() ||
-                  _Decoding() => _buildInputStep(tokens, network),
-                  _Previewing(:final preview, :final failure) =>
-                    _buildPreviewStep(tokens, preview, failure: failure),
-                  _Sending(:final preview) => _buildPreviewStep(
+              : switch ((send, _flow)) {
+                  (SendUnderWay(:final preview), _) => _buildPreviewStep(
                     tokens,
                     preview,
                     sending: true,
                   ),
-                  _Sent(:final preview, :final record) => _buildPreviewStep(
+                  (SendDone(:final preview, :final record), _) =>
+                    _buildPreviewStep(tokens, preview, sent: record),
+                  (SendFailed(:final preview, :final words), _) =>
+                    _buildPreviewStep(tokens, preview, failure: words),
+                  (null, _Previewing(:final preview)) => _buildPreviewStep(
                     tokens,
                     preview,
-                    sent: record,
+                  ),
+                  (null, _Composing() || _Decoding()) => _buildInputStep(
+                    tokens,
+                    network,
                   ),
                 },
         ),
@@ -479,7 +445,7 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
   Widget _buildPreviewStep(
     GerfautTokens tokens,
     TxPreview preview, {
-    _SendFailure? failure,
+    SendFailureWords? failure,
     bool sending = false,
     RecentBroadcast? sent,
   }) {
@@ -821,6 +787,7 @@ IconData _warningIcon(TxWarningKind kind) => switch (kind) {
   TxWarningKind.inputMismatch => LucideIcons.equalNot,
   TxWarningKind.feeUnknown => LucideIcons.circleHelp,
   TxWarningKind.dustOutput => LucideIcons.coins,
+  TxWarningKind.burnedOutput => LucideIcons.flame,
   TxWarningKind.spendsWatched => LucideIcons.wallet,
   TxWarningKind.uncommittedOutputs => LucideIcons.lockOpen,
   TxWarningKind.other => LucideIcons.info,
@@ -1112,16 +1079,20 @@ class _OutputRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AddressChip(
-              value: address,
-              head: 10,
-              tail: 8,
-              emphasis: mine,
+          // Where the money goes is checked against what the signer
+          // shows, to the last character: whole, as on the desktop.
+          if (!mine)
+            GroupedAddress(address, style: tokens.data)
+          else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AddressChip(
+                value: address,
+                head: 10,
+                tail: 8,
+                emphasis: true,
+              ),
             ),
-          ),
-          if (mine) ...[
             const SizedBox(height: GerfautSpacing.xs),
             _Markers(
               tokens: tokens,
@@ -1271,7 +1242,7 @@ class _FeeValue extends ConsumerWidget {
 class _FailureBlock extends ConsumerWidget {
   const _FailureBlock({required this.failure});
 
-  final _SendFailure failure;
+  final SendFailureWords failure;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

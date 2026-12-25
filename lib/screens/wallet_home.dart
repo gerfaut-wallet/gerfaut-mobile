@@ -21,6 +21,7 @@ import '../widgets/empty_state.dart';
 import '../widgets/fitted_text.dart';
 import '../widgets/graduation.dart';
 import '../widgets/load_failure.dart';
+import '../widgets/broadcast_failure_notice.dart';
 import '../widgets/mask_unsaved_notice.dart';
 import '../widgets/motion.dart';
 import '../widgets/overflow_menu.dart';
@@ -169,6 +170,7 @@ class _WalletHomeScreenState extends ConsumerState<WalletHomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const ReadableWidth(child: MaskUnsavedNotice()),
+            const ReadableWidth(child: BroadcastFailureNotice()),
             Expanded(
               // The loaded page stays out of any fade: an opacity over a
               // whole page and its lists is the costly part. Only the
