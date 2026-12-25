@@ -821,6 +821,7 @@ IconData _warningIcon(TxWarningKind kind) => switch (kind) {
   TxWarningKind.inputMismatch => LucideIcons.equalNot,
   TxWarningKind.feeUnknown => LucideIcons.circleHelp,
   TxWarningKind.dustOutput => LucideIcons.coins,
+  TxWarningKind.burnedOutput => LucideIcons.flame,
   TxWarningKind.spendsWatched => LucideIcons.wallet,
   TxWarningKind.uncommittedOutputs => LucideIcons.lockOpen,
   TxWarningKind.other => LucideIcons.info,
