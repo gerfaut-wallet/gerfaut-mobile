@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Gerfaut marks an address "Reused" once at least two transactions have paid it, change addresses included. The mark shows on the Receive screen, on the coins of the UTXOs tab, and under your own addresses in a transaction. The Receive screen says how many there are and what it changes: anyone who knows such an address can link its payments together, and your bitcoin is not at risk. "Show them" lists only those. A payment still in the mempool counts, and one that was replaced does not. A wallet with a single address has no mark, only a line with the number of transactions that paid it. Everything is worked out on your device, without any new request to a server.
 - While a transaction waits for its first block, the home screen says under the total what is coming in and what is going out, on a line each. The total already counts both. A payment from one of your wallets to another only shows its fee.
 - An eye next to the total hides every amount in one tap, and another tap brings them back. It is the same setting as "Hide balances" in the menu.
+- Before a broadcast, Gerfaut warns in red when an OP_RETURN output carries sats, since nobody can ever spend them again.
+- Before a broadcast, the preview writes in full, in groups of four characters, each address that is not yours, so you can compare it with your signing device. It used to show only the start and the end.
 
 ### Changed
 
@@ -63,6 +65,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - After you copy a descriptor or a policy, the message no longer promises that the copy is gone after 1 minute. Android only lets Gerfaut clear it while Gerfaut is in front, so from another app, it is cleared when you come back.
 - When a server went silent in the middle of a broadcast, the Broadcast screen said that the network had refused the transaction, although it may have been sent. It now says so, and tells you to sync before you pay again. Broadcasting the same transaction again is safe. When no server could be reached, it says that the transaction was not sent.
 - On the Policy page, a timelock set to a date, or counted in time, now opens once a block has passed it. It used to follow the clock of your phone, which can be ahead of the blockchain. Between two syncs, the time left on a timelock counted in blocks goes down too.
+- Leaving the Broadcast screen while a transaction is being sent no longer loses the answer. The screen shows where the send stands when you come back, and a failure is said on the home screen and on the page of each wallet.
+- In a restore, a second file picked while the first one was opening could be restored under the list of the first. The buttons now wait.
+- Before a wallet's first sync, the Receive screen no longer calls an address unused. It says that the address may already have been used, and to sync before you share it.
+- On a very active watched address, switching servers could make an older transaction leave the list when a sync stopped in the middle of a block, because two servers do not always list a block in the same order. "Load older transactions" now reads that block again from its start. The balance was right all along.
+- On mainnet, a wrong block height given by one server could make Gerfaut refuse the others until it was started again. The height is now read again in the block itself.
+- A restore no longer brings back an address that no key can spend from, which adding a wallet already refuses. The preview names it and says why, and the other wallets are restored.
+- After a restore that moves a wallet's receive addresses forward, payments received long ago on those addresses are no longer announced as new.
+- Over Electrum, a large transaction could fail to go out on a slow connection, because all of it had to be sent within 20 seconds. That limit now starts again each time the server takes a part of it.
+- A wallet name no longer keeps invisible characters that change the order in which it is read, nor line breaks.
+- When two wallets hold the same coin and only one of them has seen it spent, the total no longer counts it.
 
 ### Security
 
