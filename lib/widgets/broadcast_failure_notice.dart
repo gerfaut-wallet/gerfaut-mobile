@@ -21,7 +21,15 @@ class BroadcastFailureNotice extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lost = ref.watch(broadcastDeskProvider.select((desk) => desk.lost));
     return OpeningPlace(
-      child: lost == null ? null : _notice(context, ref, lost),
+      child: lost.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final failed in lost) _notice(context, ref, failed),
+              ],
+            ),
     );
   }
 
@@ -37,7 +45,8 @@ class BroadcastFailureNotice extends ConsumerWidget {
     final words = ref.watch(maskedProvider) ? maskFigures(detail) : detail;
     final dismiss = SecondaryButton(
       label: 'Dismiss',
-      onPressed: ref.read(broadcastDeskProvider.notifier).dismissLost,
+      onPressed: () =>
+          ref.read(broadcastDeskProvider.notifier).dismissLost(lost),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(

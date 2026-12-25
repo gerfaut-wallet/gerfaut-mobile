@@ -1258,11 +1258,11 @@ void main() {
           backend: 'mempool.space',
           at: 1,
         );
-        SendFailed? lost() => container.read(broadcastDeskProvider).lost;
+        List<SendFailed> lost() => container.read(broadcastDeskProvider).lost;
         if (refusedFirst) {
           sends.first.completeError(refusal);
           await pumpEventQueue();
-          expect(lost(), isNotNull);
+          expect(lost(), hasLength(1));
           sends.last.complete(report);
         } else {
           sends.last.complete(report);
@@ -1270,7 +1270,7 @@ void main() {
           sends.first.completeError(refusal);
         }
         await pumpEventQueue();
-        expect(lost(), isNull);
+        expect(lost(), isEmpty);
       }
     });
 
@@ -1304,19 +1304,25 @@ void main() {
 
       // Refused meanwhile, the first is no word about the second: it is
       // said over the home page.
-      first.completeError(refusal);
+      first.completeError(coreFailure('broadcast_unanswered', 'no answer'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      const maybe = 'This transaction may have been sent.';
       expect(find.text('Broadcasting…'), findsOneWidget);
-      expect(find.text(refused), findsNothing);
-      answer.complete(
-        BroadcastReport(txid: fakeTxid, backend: 'mempool.space', at: 1),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
-      expect(find.text(refused), findsOneWidget);
+      expect(find.textContaining(maybe), findsNothing);
+      await leave(tester);
+      expect(find.textContaining(maybe), findsOneWidget);
       expect(find.text('Open Broadcast'), findsNothing);
+
+      // The second one's failure does not hide it.
+      answer.completeError(refusal);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(maybe), findsOneWidget);
+      expect(find.text(refused), findsOneWidget);
+      await tester.tap(find.text('Dismiss').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(maybe), findsNothing);
+      expect(find.text(refused), findsOneWidget);
     });
 
     testWidgets('a refusal landing as the screen slides away is not lost', (

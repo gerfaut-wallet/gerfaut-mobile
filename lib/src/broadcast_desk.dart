@@ -74,8 +74,9 @@ final class SendFailed extends HeldSend {
   final SendFailureWords words;
 }
 
-/// The last send, and the one that failed with nobody to see it.
-typedef BroadcastDeskState = ({HeldSend? held, SendFailed? lost});
+/// The last send, and those that failed with nobody to see it: oldest
+/// first, one for each transaction.
+typedef BroadcastDeskState = ({HeldSend? held, List<SendFailed> lost});
 
 /// Whether the Broadcast screen is in front of the user, on a network.
 typedef BroadcastInSight = bool Function(Network network);
@@ -90,7 +91,7 @@ class BroadcastDesk extends Notifier<BroadcastDeskState> {
   final Set<(Network, String)> _landed = {};
 
   @override
-  BroadcastDeskState build() => (held: null, lost: null);
+  BroadcastDeskState build() => (held: null, lost: const []);
 
   /// A Broadcast screen is open. [inSight] also stands for the screen in
   /// [leave]: one still sliding away must not close the next one.
@@ -105,7 +106,7 @@ class BroadcastDesk extends Notifier<BroadcastDeskState> {
       return;
     }
     _unseen = false;
-    if (identical(state.lost, state.held)) dismissLost();
+    if (held is SendFailed) dismissLost(held);
   }
 
   /// The screen of [inSight] is gone, and with it what it showed. A send
@@ -119,7 +120,7 @@ class BroadcastDesk extends Notifier<BroadcastDeskState> {
     // read the failure it takes away.
     if (held is SendFailed && ref.read(lockProvider).locked) {
       _unseen = true;
-      state = (held: held, lost: held);
+      state = (held: held, lost: _with(held));
       return;
     }
     _drop();
@@ -136,9 +137,30 @@ class BroadcastDesk extends Notifier<BroadcastDeskState> {
     if (state.held != null) state = (held: null, lost: state.lost);
   }
 
-  void dismissLost() {
-    if (state.lost != null) state = (held: state.held, lost: null);
+  void dismissLost(SendFailed failure) {
+    if (!state.lost.contains(failure)) return;
+    state = (
+      held: state.held,
+      lost: [
+        for (final lost in state.lost)
+          if (lost != failure) lost,
+      ],
+    );
   }
+
+  /// Every one is said until answered: what became of a payment is not
+  /// for the next failure to hide.
+  List<SendFailed> _with(SendFailed failure) => [
+    ..._without(failure.preview),
+    failure,
+  ];
+
+  List<SendFailed> _without(TxPreview preview) => [
+    for (final lost in state.lost)
+      if (lost.preview.network != preview.network ||
+          lost.preview.txid != preview.txid)
+        lost,
+  ];
 
   /// Hands [preview] to its network. True when it went through with the
   /// screen no longer there to say so.
@@ -183,12 +205,17 @@ class BroadcastDesk extends Notifier<BroadcastDeskState> {
     if (current) _unseen = !sighted;
     // What failed for a transaction that went through, before or since,
     // is no longer true.
-    final lost = !sighted && outcome is SendFailed ? outcome : state.lost;
-    final gone =
-        lost != null &&
-        !(current && identical(lost, outcome)) &&
-        _landed.contains((lost.preview.network, lost.preview.txid));
-    state = (held: current ? outcome : state.held, lost: gone ? null : lost);
+    final landed = _landed.contains((preview.network, preview.txid));
+    state = (
+      held: current ? outcome : state.held,
+      lost: switch (outcome) {
+        SendDone() => _without(preview),
+        final SendFailed failed when !sighted && (current || !landed) => _with(
+          failed,
+        ),
+        _ => state.lost,
+      },
+    );
     return !sighted && outcome is SendDone;
   }
 }

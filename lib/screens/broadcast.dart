@@ -287,6 +287,8 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
     );
     // A yes counts for the preview it was asked about, on screen still.
     if (confirmed != true || !mounted || asked != _ticket) return;
+    // Asked twice by two quick taps: one yes sends.
+    _ticket += 1;
     final toast = Toast.of(context);
     // The send lives on its own from here: the lock, or a way out, can
     // take this screen before the answer.
