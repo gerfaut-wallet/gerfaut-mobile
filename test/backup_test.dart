@@ -939,6 +939,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// Drives the screen to the preview step through a scanned code.
+    Future<void> openBackup(WidgetTester tester, FakeBridge bridge) async {
+      await pushRestore(tester, bridge);
+      await tester.tap(find.text('Scan a QR code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('frame'));
+      await tester.pumpAndSettle();
+      expectKeyboardKeepsNothing(tester);
+      await tester.enterText(find.byType(TextField), 'correct horse');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open backup'));
+      await tester.pumpAndSettle();
+    }
+
     testWidgets('no other backup is picked while one opens', (tester) async {
       useTallSurface(tester);
       final opened = Completer<BackupPreview>();
@@ -1017,6 +1031,26 @@ void main() {
       expect(restored, sources.single);
     });
 
+    testWidgets('says a restore failed once the screen was left', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final answer = Completer<ImportReport>();
+      final bridge = FakeBridge()
+        ..onPreviewBackup = ((_, _) => preview())
+        ..onImportBackup = (_, _, _) => answer.future;
+      await openBackup(tester, bridge);
+      await tester.tap(find.text('Restore 2 wallets'));
+      await tester.pump();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      answer.completeError(coreFailure('vault', 'disk full'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('The backup was not restored'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+    });
+
     testWidgets('a file read late is not taken for the backup that opened', (
       tester,
     ) async {
@@ -1058,20 +1092,6 @@ void main() {
       expect(find.textContaining('second.gerfaut'), findsOneWidget);
       expect(find.text('Open backup'), findsOneWidget);
     });
-
-    /// Drives the screen to the preview step through a scanned code.
-    Future<void> openBackup(WidgetTester tester, FakeBridge bridge) async {
-      await pushRestore(tester, bridge);
-      await tester.tap(find.text('Scan a QR code'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('frame'));
-      await tester.pumpAndSettle();
-      expectKeyboardKeepsNothing(tester);
-      await tester.enterText(find.byType(TextField), 'correct horse');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Open backup'));
-      await tester.pumpAndSettle();
-    }
 
     /// Whether the caret sits in the password field — the only one on
     /// this step, and what a phone raises its keyboard for.

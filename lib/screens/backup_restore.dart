@@ -294,7 +294,12 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       navigator.pop();
       toast.show(restoredWords(report, _leftOut(report)));
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = _restoreMessageOf(error));
+      if (mounted) {
+        setState(() => _error = _restoreMessageOf(error));
+      } else {
+        // Left meanwhile: said where the success would have been.
+        toast.show('The backup was not restored');
+      }
     } finally {
       if (mounted) setState(() => _restoring = false);
     }
