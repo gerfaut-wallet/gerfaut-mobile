@@ -45,9 +45,38 @@ void useTallSurface(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// A wallet the chain was read for: what these tests say of an unused
+/// address is said of one of those.
+WalletMeta syncedMeta({
+  String name = 'Cold storage',
+  Network network = Network.mainnet,
+  int gapLimit = 20,
+  WalletKind? kind,
+}) {
+  const lastSync = SyncStamp(
+    at: 1755000000,
+    tipHeight: 100,
+    backend: 'mempool.space',
+  );
+  return kind == null
+      ? makeMeta(
+          name: name,
+          network: network,
+          gapLimit: gapLimit,
+          lastSync: lastSync,
+        )
+      : makeMeta(
+          name: name,
+          network: network,
+          gapLimit: gapLimit,
+          lastSync: lastSync,
+          kind: kind,
+        );
+}
+
 /// A bridge with one wallet and the given audit list.
 FakeBridge bridgeWith(AddressList list, {WalletMeta? meta}) {
-  final wallet = meta ?? makeMeta();
+  final wallet = meta ?? syncedMeta();
   return FakeBridge(
     wallets: [wallet],
     snapshots: {'w1': makeSnapshot(meta: wallet)},
@@ -64,11 +93,52 @@ AddressRow row(int index, {bool used = false, int balance = 0}) => AddressRow(
 
 void main() {
   group('the address on offer', () {
-    testWidgets('skipping peeks the next index and returns to the first', (
+    const notSynced =
+        'This wallet has not synced yet, so this address may already have '
+        'been used. Sync before you share it.';
+
+    testWidgets('is not called unused before the chain was read', (
       tester,
     ) async {
       useTallSurface(tester);
       final meta = makeMeta();
+      final bridge = FakeBridge(
+        wallets: [meta],
+        snapshots: {'w1': makeSnapshot(meta: meta)},
+      );
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      expect(find.text('ADDRESS · INDEX 0'), findsOneWidget);
+      expect(find.textContaining('UNUSED ADDRESS ·'), findsNothing);
+      expect(find.text(notSynced), findsOneWidget);
+    });
+
+    testWidgets('is the watched one, with nothing to warn about, for a '
+        'single address never synced', (tester) async {
+      useTallSurface(tester);
+      final meta = makeMeta(
+        kind: const SingleAddressKind(address: 'bc1qwatched'),
+      );
+      final bridge = bridgeWith(
+        const AddressList(external: [], internal: []),
+        meta: meta,
+      );
+      bridge.addresses['w1'] = const [
+        AddressEntry(index: 0, address: 'bc1qwatched', used: false),
+      ];
+      await tester.pumpWidget(receiveApp(bridge));
+      await tester.pumpAndSettle();
+
+      expect(find.text('WATCHED ADDRESS'), findsWidgets);
+      expect(find.text(notSynced), findsNothing);
+    });
+
+    testWidgets('skipping peeks the next index and returns to the first', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -109,7 +179,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -142,7 +212,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -192,7 +262,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta(
+      final meta = syncedMeta(
         name: 'Donation address',
         kind: const SingleAddressKind(address: 'bc1qwatched'),
       );
@@ -237,7 +307,7 @@ void main() {
     testWidgets('the derivation path shows when the core provides one', (
       tester,
     ) async {
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -260,7 +330,7 @@ void main() {
     });
 
     testWidgets('no derivation line when the core sends none', (tester) async {
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -280,7 +350,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 2);
+      final meta = syncedMeta(gapLimit: 2);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -324,7 +394,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 3);
+      final meta = syncedMeta(gapLimit: 3);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -345,7 +415,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 3);
+      final meta = syncedMeta(gapLimit: 3);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -368,7 +438,7 @@ void main() {
 
     testWidgets('skipping stops at the most the core offers', (tester) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 500);
+      final meta = syncedMeta(gapLimit: 500);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -402,7 +472,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -418,7 +488,7 @@ void main() {
       tester,
     ) async {
       const address = 'tb1qa3658sv7ndr9mkcwqy52g39snc70j5xdleavm0';
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -491,7 +561,7 @@ void main() {
         () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(SystemChannels.platform, null),
       );
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -570,7 +640,7 @@ void main() {
     testWidgets('the small QR code opens large and closes on a tap', (
       tester,
     ) async {
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -642,7 +712,7 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final address = 'bc1p${'q9x8' * 14}zz';
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -676,7 +746,7 @@ void main() {
           external: [row(0, used: true, balance: 150000)],
           internal: const [],
         ),
-        meta: makeMeta(network: Network.signet),
+        meta: syncedMeta(network: Network.signet),
       );
       await tester.pumpWidget(receiveApp(bridge));
       await tester.pumpAndSettle();
@@ -790,7 +860,7 @@ void main() {
           ],
           internal: const [],
         ),
-        meta: makeMeta(network: Network.mainnet),
+        meta: syncedMeta(network: Network.mainnet),
       );
       bridge.preferences = bridge.preferences.copyWith(
         fiat: true,
@@ -1037,7 +1107,7 @@ void main() {
     });
 
     testWidgets('a launch reads the choice from the vault', (tester) async {
-      final meta = makeMeta();
+      final meta = syncedMeta();
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -1403,7 +1473,7 @@ void main() {
     /// A wallet whose next unused address, index 4, and the one after
     /// it were handed out before: the first never shown is index 6.
     FakeBridge revealedBridge() {
-      final meta = makeMeta();
+      final meta = syncedMeta();
       return FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -1592,7 +1662,7 @@ void main() {
 
     testWidgets('hides where the screen can go no further', (tester) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 500);
+      final meta = syncedMeta(gapLimit: 500);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -1671,7 +1741,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 500);
+      final meta = syncedMeta(gapLimit: 500);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
@@ -1737,7 +1807,7 @@ void main() {
       tester,
     ) async {
       useTallSurface(tester);
-      final meta = makeMeta(gapLimit: 500);
+      final meta = syncedMeta(gapLimit: 500);
       final bridge = FakeBridge(
         wallets: [meta],
         snapshots: {'w1': makeSnapshot(meta: meta)},
