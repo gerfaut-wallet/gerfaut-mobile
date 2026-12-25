@@ -22,6 +22,7 @@ version=""
 build_image=1
 any_core=0
 write_verification=0
+abi=""
 
 usage() {
     sed -n '2,9p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -35,6 +36,8 @@ Options:
   --version TAG   version used in the artifact names (default: from pubspec.yaml)
   --skip-image    reuse the image already built
   --any-core      accept a gerfaut-core checkout other than the pinned one
+  --abi ABI       build one APK alone, arm64-v8a, armeabi-v7a or x86_64
+                  (default: the three of them)
   --write-verification
                   build without reproducible/verification-metadata.xml, have
                   Gradle write it, build again against it, and leave it in
@@ -56,10 +59,21 @@ while [ $# -gt 0 ]; do
         --skip-image) build_image=0; shift ;;
         --any-core) any_core=1; shift ;;
         --write-verification) write_verification=1; shift ;;
+        --abi) abi="$2"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+case "$abi" in
+    "" | arm64-v8a | armeabi-v7a | x86_64) ;;
+    *) echo "unknown ABI: $abi" >&2; usage >&2; exit 2 ;;
+esac
+# The file lists what the three APKs resolve, not what one does.
+if [ -n "$abi" ] && [ "$write_verification" -eq 1 ]; then
+    echo "--write-verification builds the three APKs: leave --abi out" >&2
+    exit 2
+fi
 
 # Docker Desktop wants a Windows path even when the shell hands it a
 # POSIX one.
@@ -117,6 +131,7 @@ run_phase() {
         -e GERFAUT_PHASE="$phase" \
         -e SOURCE_DATE_EPOCH="$epoch" \
         -e GERFAUT_VERSION="$version" \
+        -e GERFAUT_ABI="$abi" \
         -e GERFAUT_WRITE_VERIFICATION="$write_verification" \
         -v "$cache_volume:/cache" \
         -v "$(hostpath "$stage"):/src:ro" \

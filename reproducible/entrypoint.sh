@@ -4,6 +4,7 @@
 # Sources arrive read-only under /src, are copied to a fixed path under
 # /build so nothing outside the container can influence the artifacts,
 # and the three per-ABI APKs land in /out next to a SHA256SUMS manifest.
+# GERFAUT_ABI, when set, names the only one of them to build.
 #
 # It runs twice, in two containers that share the /cache volume:
 #   GERFAUT_PHASE=fetch  with the network: a whole build, which fills
@@ -49,6 +50,15 @@ if [ "$PHASE" = build ]; then
         exit 1
     fi
 fi
+
+# The APKs to build, and the Flutter tool's names for their platforms.
+case "${GERFAUT_ABI:-}" in
+    "") abis=(armeabi-v7a arm64-v8a x86_64); platforms=android-arm,android-arm64,android-x64 ;;
+    armeabi-v7a) abis=(armeabi-v7a); platforms=android-arm ;;
+    arm64-v8a) abis=(arm64-v8a); platforms=android-arm64 ;;
+    x86_64) abis=(x86_64); platforms=android-x64 ;;
+    *) echo "GERFAUT_ABI names no ABI of a release: '$GERFAUT_ABI'" >&2; exit 2 ;;
+esac
 
 SRC=/src
 WORK=/build
@@ -164,7 +174,8 @@ fi
 # Unsigned: the release key never comes near the container. The APKs
 # are signed on the release machine by scripts/sign-release.ps1.
 build() {
-    flutter build apk --release --split-per-abi --android-project-arg=gerfaut.unsigned=true
+    flutter build apk --release --split-per-abi --target-platform="$platforms" \
+        --android-project-arg=gerfaut.unsigned=true
 }
 build
 
@@ -179,7 +190,7 @@ if [ "$PHASE" = fetch ]; then
         (
             cd android
             ./gradlew --write-verification-metadata sha256 assembleRelease \
-                -Ptarget-platform=android-arm,android-arm64,android-x64 \
+                -Ptarget-platform="$platforms" \
                 -Psplit-per-abi=true -Pgerfaut.unsigned=true
         )
         cp android/gradle/verification-metadata.xml "$OUT/verification-metadata.xml"
@@ -190,7 +201,7 @@ if [ "$PHASE" = fetch ]; then
     exit 0
 fi
 
-for abi in armeabi-v7a arm64-v8a x86_64; do
+for abi in "${abis[@]}"; do
     src="build/app/outputs/flutter-apk/app-${abi}-release.apk"
     [ -f "$src" ] || { echo "missing build output: $src" >&2; exit 1; }
     cp "$src" "$OUT/gerfaut-${VERSION}-android-${abi}-unsigned.apk"

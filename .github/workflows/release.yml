@@ -46,9 +46,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  apk:
+  # One job for each APK, side by side: the three have nothing to compile
+  # in common but the Dart and Kotlin halves, which take a fraction of the
+  # time. An APK is the same built alone or with the two others.
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
     steps:
       # No credentials left in .git/config: nothing after a checkout talks
       # to GitHub.
@@ -86,13 +92,52 @@ jobs:
                       /usr/local/lib/node_modules
           df -h /
 
-      - name: Build the unsigned APKs
+      - name: Build the unsigned APK
+        env:
+          ABI: ${{ matrix.abi }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gerfaut-mobile/reproducible/build.sh --out "$PWD/unsigned" --version "$GITHUB_REF_NAME"
+            gerfaut-mobile/reproducible/build.sh --abi "$ABI" --out "$PWD/unsigned" --version "$GITHUB_REF_NAME"
           else
-            gerfaut-mobile/reproducible/build.sh --out "$PWD/unsigned"
+            gerfaut-mobile/reproducible/build.sh --abi "$ABI" --out "$PWD/unsigned"
           fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gerfaut-android-one-${{ matrix.abi }}
+          if-no-files-found: error
+          path: |
+            unsigned/*-unsigned.apk
+            unsigned/SHA256SUMS
+          retention-days: 3
+
+  # The three APKs in one artifact, with one SHA256SUMS, as `draft` and
+  # scripts/sign-release.ps1 read them. Each is checked against the hash
+  # its own build wrote; one missing, or anything beside them, stops the
+  # release here.
+  apk:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gerfaut-android-one-*
+          path: built
+
+      - name: Gather the three APKs
+        run: |
+          set -euo pipefail
+          mkdir unsigned
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            one="built/gerfaut-android-one-$abi"
+            [ "$(find "$one" -type f | wc -l)" -eq 2 ] || { echo "::error::expected one APK and its SHA256SUMS for $abi"; exit 1; }
+            (cd "$one" && sha256sum --check --strict SHA256SUMS)
+            mv "$one"/gerfaut-*-android-"$abi"-unsigned.apk unsigned/
+          done
+          cd unsigned
+          sha256sum gerfaut-*.apk | LC_ALL=C sort -k2 > SHA256SUMS
+          cat SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
