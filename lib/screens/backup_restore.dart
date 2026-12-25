@@ -119,6 +119,8 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
   /// opened them, which is a step already taken — the password is the
   /// one that is not.
   void _landed(String source, _BackupSource from) {
+    // Too late: the list on the page is of the backup opened before.
+    if (_preview != null) return;
     setState(() {
       _source = source;
       _from = from;
@@ -149,11 +151,13 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         cameUp: (error) => error is FileReadException,
       );
     } on FileReadException catch (error) {
-      if (mounted) setState(() => _error = sentence(error.message));
+      if (mounted && _preview == null) {
+        setState(() => _error = sentence(error.message));
+      }
       return;
     } catch (_) {
       // No picker came up.
-      if (!mounted) return;
+      if (!mounted || _preview != null) return;
       setState(
         () => _error = 'No app on this phone can open a file to restore.',
       );
@@ -163,7 +167,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
     // The picker has read no further than this: a larger file comes
     // with its size and nothing else.
     if (await file.length() > _maxBackupBytes) {
-      if (!mounted) return;
+      if (!mounted || _preview != null) return;
       setState(
         () => _error = 'This file is far too large to be a Gerfaut backup.',
       );
@@ -216,7 +220,9 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
       final preview = await ref
           .read(bridgeProvider)
           .previewBackup(source, _passwordController.text);
-      if (!mounted) return;
+      // Another backup landed meanwhile, picked before this one opened:
+      // what is on the page is that one.
+      if (!mounted || _source != source) return;
       setState(() {
         _preview = preview;
         _chosen
@@ -228,7 +234,9 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
         _applySettings = false;
       });
     } on BridgeException catch (error) {
-      if (mounted) setState(() => _error = _messageOf(error));
+      if (mounted && _source == source) {
+        setState(() => _error = _messageOf(error));
+      }
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -374,7 +382,9 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               child: SecondaryButton(
                 label: 'Open a file',
                 icon: LucideIcons.fileUp,
-                onPressed: _openFile,
+                // Not while one opens: the page would name this one over
+                // what the other holds.
+                onPressed: _opening ? null : _openFile,
               ),
             ),
             const SizedBox(width: GerfautSpacing.sm),
@@ -382,7 +392,7 @@ class _BackupRestoreScreenState extends ConsumerState<BackupRestoreScreen> {
               child: SecondaryButton(
                 label: 'Scan a QR code',
                 icon: LucideIcons.scanLine,
-                onPressed: _scan,
+                onPressed: _opening ? null : _scan,
               ),
             ),
           ],

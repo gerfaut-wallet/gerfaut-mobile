@@ -939,6 +939,126 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets('no other backup is picked while one opens', (tester) async {
+      useTallSurface(tester);
+      final opened = Completer<BackupPreview>();
+      final bridge = FakeBridge()..onPreviewBackup = (_, _) => opened.future;
+      await pushRestore(tester, bridge);
+      await tester.tap(find.text('Scan a QR code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('frame'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'correct horse');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open backup'));
+      await tester.pump();
+
+      bool enabled(String label) =>
+          tester
+              .widget<SecondaryButton>(
+                find.widgetWithText(SecondaryButton, label),
+              )
+              .onPressed !=
+          null;
+      expect(find.text('Opening…'), findsOneWidget);
+      expect(enabled('Open a file'), isFalse);
+      expect(enabled('Scan a QR code'), isFalse);
+
+      opened.completeError(coreFailure('wrong_key', 'wrong key'));
+      await tester.pumpAndSettle();
+      expect(enabled('Open a file'), isTrue);
+      expect(enabled('Scan a QR code'), isTrue);
+    });
+
+    testWidgets('restores the backup whose list is up, not one picked '
+        'late', (tester) async {
+      useTallSurface(tester);
+      final picked = Completer<XFile?>();
+      final sources = <String>[];
+      String? restored;
+      final bridge = FakeBridge()
+        ..onPreviewBackup = (source, _) {
+          sources.add(source);
+          return preview();
+        }
+        ..onImportBackup = (source, _, _) {
+          restored = source;
+          return const ImportReport(
+            added: [],
+            skipped: 0,
+            settingsApplied: false,
+          );
+        };
+      await pushRestore(tester, bridge, filePicker: () => picked.future);
+      await tester.tap(find.text('Scan a QR code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('frame'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'correct horse');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open a file'));
+      await tester.pump();
+      await tester.tap(find.text('Open backup'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cold storage'), findsOneWidget);
+      await tester.runAsync(() async {
+        picked.complete(
+          XFile.fromData(
+            Uint8List.fromList([1, 2, 3]),
+            path: '/tmp/second.gerfaut',
+            name: 'second.gerfaut',
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restore 2 wallets'));
+      await tester.pumpAndSettle();
+      expect(restored, sources.single);
+    });
+
+    testWidgets('a file read late is not taken for the backup that opened', (
+      tester,
+    ) async {
+      useTallSurface(tester);
+      final picked = Completer<XFile?>();
+      final opened = Completer<BackupPreview>();
+      final bridge = FakeBridge()..onPreviewBackup = (_, _) => opened.future;
+      await pushRestore(tester, bridge, filePicker: () => picked.future);
+      await tester.tap(find.text('Scan a QR code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('frame'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'correct horse');
+      await tester.pumpAndSettle();
+      // The picker is asked for, and has not answered when Open is pressed.
+      await tester.tap(find.text('Open a file'));
+      await tester.pump();
+      await tester.tap(find.text('Open backup'));
+      await tester.pump();
+
+      await tester.runAsync(() async {
+        picked.complete(
+          XFile.fromData(
+            Uint8List.fromList([1, 2, 3]),
+            path: '/tmp/second.gerfaut',
+            name: 'second.gerfaut',
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump();
+      expect(find.textContaining('second.gerfaut'), findsOneWidget);
+      opened.complete(preview());
+      await tester.pumpAndSettle();
+
+      // Still on the page that names the second file: what the first one
+      // holds is not shown as its content.
+      expect(find.text('Cold storage'), findsNothing);
+      expect(find.textContaining('second.gerfaut'), findsOneWidget);
+      expect(find.text('Open backup'), findsOneWidget);
+    });
+
     /// Drives the screen to the preview step through a scanned code.
     Future<void> openBackup(WidgetTester tester, FakeBridge bridge) async {
       await pushRestore(tester, bridge);
