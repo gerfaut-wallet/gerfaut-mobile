@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # An Android emulator with no window, for the integration tests: the
-# system image and the AVD are made on first use, then reused from the
-# Actions cache. Every boot wipes the AVD's data, so each run installs the
+# system image and the AVD are made on first use, then reused if they are
+# still there. Every boot wipes the AVD's data, so each run installs the
 # app on a device that has never seen it.
 #
 #   SYSTEM_IMAGE='system-images;android-36;google_apis;x86_64' \
