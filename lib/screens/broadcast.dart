@@ -23,6 +23,7 @@ import '../widgets/app_bar.dart';
 import '../widgets/buttons.dart';
 import '../widgets/explorer_link.dart';
 import '../widgets/facts.dart';
+import '../widgets/fitted_text.dart';
 import '../widgets/icon_chip.dart';
 import '../widgets/input_error.dart';
 import '../widgets/io_row.dart';
@@ -1113,16 +1114,20 @@ class _OutputRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AddressChip(
-              value: address,
-              head: 10,
-              tail: 8,
-              emphasis: mine,
+          // Where the money goes is checked against what the signer
+          // shows, to the last character: whole, as on the desktop.
+          if (!mine)
+            GroupedAddress(address, style: tokens.data)
+          else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AddressChip(
+                value: address,
+                head: 10,
+                tail: 8,
+                emphasis: true,
+              ),
             ),
-          ),
-          if (mine) ...[
             const SizedBox(height: GerfautSpacing.xs),
             _Markers(
               tokens: tokens,
