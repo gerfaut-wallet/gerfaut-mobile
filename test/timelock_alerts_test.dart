@@ -628,6 +628,17 @@ void main() {
       expect(_top(tester, 'Spending'), lessThan(_top(tester, 'Inheritance')));
     });
 
+    testWidgets('dates an alert read from an old sync', (tester) async {
+      final bridge = _vault(alerts: _marked)
+        ..timelocksNear = [makeTimelockAlert('w1', stale: true)];
+      await _open(tester, bridge, const HomeScreen());
+      final day = formatDate(1750000000);
+      expect(
+        find.text('Recovery opens in about 12 days, last synced $day'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a muted alert neither marks nor moves', (tester) async {
       final bridge =
           _vault(alerts: const TimelockAlerts(badge: true, onTop: true))

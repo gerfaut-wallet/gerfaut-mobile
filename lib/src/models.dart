@@ -2915,6 +2915,7 @@ class TimelockAlert {
     required this.onTop,
     required this.muted,
     required this.asOf,
+    required this.stale,
   });
 
   factory TimelockAlert.fromJson(Map<String, dynamic> json) {
@@ -2933,6 +2934,7 @@ class TimelockAlert {
           ? null
           : MutedUntil.fromJson(json['muted'] as Map<String, dynamic>),
       asOf: json['as_of'] as int,
+      stale: json['stale'] as bool,
     );
   }
 
@@ -2959,6 +2961,10 @@ class TimelockAlert {
 
   /// When the chain it was read on was last synced, in Unix seconds.
   final int asOf;
+
+  /// That sync is days old: the time left stopped running down since,
+  /// so the date goes beside it.
+  final bool stale;
 }
 
 /// The preferences both apps keep, as the vault holds them, mirroring

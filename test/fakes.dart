@@ -494,6 +494,7 @@ TimelockAlert makeTimelockAlert(
   int coins = 1,
   int of = 1,
   MutedUntil? muted,
+  bool stale = false,
 }) {
   return TimelockAlert(
     walletId: walletId,
@@ -514,6 +515,7 @@ TimelockAlert makeTimelockAlert(
     onTop: muted == null,
     muted: muted,
     asOf: 1750000000,
+    stale: stale,
   );
 }
 
@@ -1878,6 +1880,7 @@ class FakeBridge implements GerfautBridge {
             onTop: alert.onTop && asked.onTop,
             muted: alert.muted,
             asOf: alert.asOf,
+            stale: alert.stale,
           ),
     ];
   }
