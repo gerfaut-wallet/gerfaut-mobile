@@ -1833,6 +1833,16 @@ class FakeBridge implements GerfautBridge {
   /// The wallets with a timelock.
   Set<String> timelocked = {};
 
+  /// Those of them with no path named Recovery.
+  Set<String> withoutRecovery = {};
+
+  @override
+  Future<List<String>> walletsWithoutRecovery(Network network) async => [
+    for (final wallet in wallets)
+      if (wallet.network == network && withoutRecovery.contains(wallet.id))
+        wallet.id,
+  ];
+
   /// Hook of the list of wallets with a timelock; throw to have it fail.
   void Function()? onWalletsWithTimelocks;
 

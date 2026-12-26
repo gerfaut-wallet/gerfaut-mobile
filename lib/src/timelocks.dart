@@ -165,6 +165,17 @@ final timelockWalletsProvider = FutureProvider.autoDispose<List<String>>((
   return bridge.walletsWithTimelocks(read.activeNetwork);
 });
 
+/// Those of them with no path named Recovery.
+final walletsWithoutRecoveryProvider = FutureProvider.autoDispose<List<String>>(
+  (ref) async {
+    final bridge = ref.watch(bridgeProvider);
+    final settings = ref.watch(settingsProvider.future);
+    final wallets = ref.watch(walletsProvider.future);
+    final (read, _) = await (settings, wallets).wait;
+    return bridge.walletsWithoutRecovery(read.activeNetwork);
+  },
+);
+
 // --- the notices of the open app ---------------------------------------
 
 /// How often the timelocks due are said by an app or a live watch that
