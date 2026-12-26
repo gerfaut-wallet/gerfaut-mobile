@@ -106,11 +106,12 @@ Future<bool> runBackgroundCheck({
     if (await isDisguised()) return true;
     final cadence = AppPrefs(prefs).background;
     // Under Live this task is the safety net, for when Android stopped
-    // the service. While the watch runs it has everything covered, and
-    // a full sync every quarter hour would only cost data and battery.
-    // The watch lives in this same process, so the core can say.
+    // the service, or it has no server to follow the wallets on. While
+    // it follows them it has everything covered, and a full sync every
+    // quarter hour would only cost data and battery. The watch lives in
+    // this same process, so the core can say.
     if (cadence == BackgroundCheck.live &&
-        (await bridge.liveStatus()).state != WatchState.off) {
+        (await bridge.liveStatus()).state.follows) {
       return true;
     }
     final notices = service ?? LocalNotificationService();

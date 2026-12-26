@@ -1305,6 +1305,13 @@ enum WatchState {
 
   final String id;
 
+  /// It has a server to follow the wallets on. Turned on with none, the
+  /// watch syncs nothing.
+  bool get follows => switch (this) {
+    connected || polling => true,
+    off || connecting || reconnecting => false,
+  };
+
   static WatchState fromId(String? id) {
     for (final state in WatchState.values) {
       if (state.id == id) return state;
