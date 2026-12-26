@@ -1,6 +1,7 @@
 name: CI
 
-# Flutter formatting, analysis and widget tests, the integration tests on
+# Flutter formatting, analysis and widget tests, the layout of the
+# launcher widget, the integration tests on
 # an Android emulator, the Rust crate's formatting, Clippy pass and
 # tests, the generated half of the bridge written again and compared, and
 # the checks of the signing script, on every push to main, every pull
@@ -70,7 +71,7 @@ jobs:
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
-  flutter:
+  flutter-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: changes
@@ -115,14 +116,67 @@ jobs:
       - name: Test
         working-directory: gerfaut-mobile
         run: flutter test
-      # Which lines of the price widget fit at the sizes launchers grant
-      # (android/app/src/test, on the JVM, against the runner's Android
-      # SDK): nothing of it goes into the APK.
-      - name: Widget layout
+
+  # Which lines of the price widget fit at the sizes launchers grant
+  # (android/app/src/test, on the JVM, against the runner's Android SDK):
+  # nothing of it goes into the APK. No Rust is compiled, so gerfaut-core
+  # is not needed.
+  widget-layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    env:
+      # Gradle takes from its cache what it already compiled, such as the
+      # plugins and Flutter's own build code, as long as nothing they are
+      # made from has changed.
+      GRADLE_OPTS: -Dorg.gradle.caching=true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gerfaut-mobile
+          persist-credentials: false
+
+      - uses: ./gerfaut-mobile/.github/actions/flutter
+      - run: flutter pub get
+        working-directory: gerfaut-mobile
+
+      - name: Cache what Gradle downloads and compiles
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-widget-${{ runner.os }}-${{ hashFiles('gerfaut-mobile/reproducible/Dockerfile', 'gerfaut-mobile/pubspec.lock', 'gerfaut-mobile/android/**/*.gradle.kts', 'gerfaut-mobile/android/gradle.properties', 'gerfaut-mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-widget-${{ runner.os }}-
+
+      # --rerun: the tests themselves run every time, whatever the cache
+      # holds.
+      - name: Test
         working-directory: gerfaut-mobile
         run: |
           flutter build apk --config-only
-          cd android && ./gradlew :app:testDebugUnitTest
+          cd android && ./gradlew :app:testDebugUnitTest --rerun
+
+  # The check that main requires, under the name it requires: green when
+  # both jobs above are, or when a pull request of documentation alone
+  # skipped both. A part that fails, or that is skipped or cancelled for
+  # any other reason, turns it red.
+  flutter:
+    if: always()
+    needs: [changes, flutter-tests, widget-layout]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check both parts
+        env:
+          CODE: ${{ needs.changes.outputs.code }}
+          TESTS: ${{ needs.flutter-tests.result }}
+          WIDGET: ${{ needs.widget-layout.result }}
+        run: |
+          echo "code=$CODE flutter-tests=$TESTS widget-layout=$WIDGET"
+          if [ "$CODE" = false ]; then expected=skipped; else expected=success; fi
+          [ "$TESTS" = "$expected" ] && [ "$WIDGET" = "$expected" ]
 
   # The integration tests on an Android emulator, the only place they run:
   # the real app, its Rust core built and loaded through the bridge, a
