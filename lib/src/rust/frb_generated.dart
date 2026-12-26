@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1492605707;
+  int get rustContentHash => 2120457472;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -332,6 +332,8 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiWalletSnapshot({required String id});
 
   Future<String> crateApiWalletsWithTimelocks({required String network});
+
+  Future<String> crateApiWalletsWithoutRecovery({required String network});
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -2930,6 +2932,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiWalletsWithTimelocksConstMeta =>
       const TaskConstMeta(
         debugName: "wallets_with_timelocks",
+        argNames: ["network"],
+      );
+
+  @override
+  Future<String> crateApiWalletsWithoutRecovery({required String network}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(network, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 87,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiWalletsWithoutRecoveryConstMeta,
+        argValues: [network],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiWalletsWithoutRecoveryConstMeta =>
+      const TaskConstMeta(
+        debugName: "wallets_without_recovery",
         argNames: ["network"],
       );
 

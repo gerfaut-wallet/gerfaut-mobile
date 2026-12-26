@@ -388,6 +388,15 @@ pub async fn wallets_with_timelocks(network: String) -> String {
     to_json(&manager.wallets_with_timelocks(network).await)
 }
 
+/// The ids of those no path of which is the recovery one, for which the
+/// alerts on the recovery path alone say nothing. Returns a serialized
+/// `Vec<String>`.
+pub async fn wallets_without_recovery(network: String) -> String {
+    let network = try_json!(parse_network(&network));
+    let manager = try_json!(manager());
+    to_json(&manager.wallets_without_recovery(network).await)
+}
+
 /// The wallets of a network whose timelocks are near or open, the most
 /// pressing first, a muted one included. Empty while the badge, the
 /// raise to the top and the notifications are all off. Returns a

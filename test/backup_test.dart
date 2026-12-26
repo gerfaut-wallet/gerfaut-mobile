@@ -1872,6 +1872,8 @@ void main() {
             kind: SingleAddressKind(address: 'tb1qexample$index'),
             alreadyWatched: false,
             timelockAlerts: own,
+            nameTaken: index == 3,
+            livePinned: index == 4,
           );
       final bridge = FakeBridge()
         ..onPreviewBackup = (_, _) => BackupPreview(
@@ -1887,6 +1889,8 @@ void main() {
               ),
             ),
             wallet(2, null),
+            wallet(3, null),
+            wallet(4, null),
           ],
         );
       await openBackup(tester, bridge);
@@ -1902,7 +1906,15 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('Comes back'), findsNWidgets(2));
+      expect(
+        find.text('You already watch a wallet with this name.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Comes back with "Always watch live first" on.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Comes back'), findsNWidgets(3));
     });
 
     testWidgets('servers behind TLS carry no warning', (tester) async {

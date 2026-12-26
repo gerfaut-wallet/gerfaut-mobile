@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,15 +26,25 @@ import 'notifications_section.dart';
 /// The reminders on offer, in days before a path opens.
 const List<int> offeredReminders = [90, 30, 14, 7, 3, 1];
 
-/// The reminders the settings list under [threshold]: those on offer and
-/// any other already [set], furthest first. One the threshold does not
-/// reach yet would say nothing, and is left out.
-List<int> listedReminders(TimelockThreshold threshold, List<int> set) {
-  final all = {...offeredReminders, ...set}.toList()
+/// The reminders the settings list: those on offer and any other already
+/// set in [alerts], furthest first. They hold for every wallet, so the
+/// furthest threshold in use decides, the settings' or the one a wallet
+/// has of its [own]. One that none of them reaches would say nothing, and
+/// is left out.
+List<int> listedReminders(
+  TimelockAlerts alerts, [
+  Iterable<WalletTimelockAlerts> own = const [],
+]) {
+  final reach = [
+    alerts.threshold.seconds,
+    for (final rules in own)
+      if (rules.enabled) ?rules.threshold?.seconds,
+  ].reduce(math.max);
+  final all = {...offeredReminders, ...alerts.reminders}.toList()
     ..sort((a, b) => b.compareTo(a));
   return [
     for (final days in all)
-      if (days * ThresholdUnit.days.seconds < threshold.seconds) days,
+      if (days * ThresholdUnit.days.seconds < reach) days,
   ];
 }
 
@@ -83,7 +95,11 @@ class _TimelockAlertsCardState extends ConsumerState<TimelockAlertsCard> {
     final notify = ref.watch(notifyTimelocksProvider);
     final disguised = ref.watch(disguiseProvider).disguised;
     final told = notify || alerts.badge || alerts.onTop;
-    final reminders = listedReminders(alerts.threshold, alerts.reminders);
+    final wallets = ref.watch(walletsProvider).value ?? const [];
+    final reminders = listedReminders(
+      alerts,
+      wallets.map((wallet) => wallet.timelockAlerts),
+    );
 
     return SectionCard(
       icon: LucideIcons.clock,
@@ -646,6 +662,13 @@ class _PerWalletState extends ConsumerState<_PerWallet> {
     final follows = _Follows.of(held);
     final threshold = held.threshold ?? widget.alerts.threshold;
     final paths = held.paths ?? widget.alerts.paths;
+    final withoutRecovery =
+        ref.watch(walletsWithoutRecoveryProvider).value ?? const [];
+    final silent =
+        widget.told &&
+        follows != _Follows.nothing &&
+        paths == AlertPaths.recovery &&
+        withoutRecovery.contains(wallet.id);
     return Column(
       key: ValueKey(wallet.id),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -707,6 +730,23 @@ class _PerWalletState extends ConsumerState<_PerWallet> {
                             : null,
                       ),
                     ],
+                  ),
+                )
+              : null,
+        ),
+        OpeningPlace(
+          child: silent
+              ? Padding(
+                  padding: const EdgeInsets.only(top: GerfautSpacing.xs),
+                  // Read on its own, after the wallet it is about, not with
+                  // the rest of the card.
+                  child: Semantics(
+                    container: true,
+                    child: Text(
+                      'No path of this wallet is named Recovery, so it gets no '
+                      'alert.',
+                      style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+                    ),
                   ),
                 )
               : null,

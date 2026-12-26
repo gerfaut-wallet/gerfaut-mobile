@@ -1305,6 +1305,13 @@ enum WatchState {
 
   final String id;
 
+  /// It has a server to follow the wallets on. Turned on with none, the
+  /// watch syncs nothing.
+  bool get follows => switch (this) {
+    connected || polling => true,
+    off || connecting || reconnecting => false,
+  };
+
   static WatchState fromId(String? id) {
     for (final state in WatchState.values) {
       if (state.id == id) return state;
@@ -2908,6 +2915,7 @@ class TimelockAlert {
     required this.onTop,
     required this.muted,
     required this.asOf,
+    required this.stale,
   });
 
   factory TimelockAlert.fromJson(Map<String, dynamic> json) {
@@ -2926,6 +2934,7 @@ class TimelockAlert {
           ? null
           : MutedUntil.fromJson(json['muted'] as Map<String, dynamic>),
       asOf: json['as_of'] as int,
+      stale: json['stale'] as bool,
     );
   }
 
@@ -2952,6 +2961,10 @@ class TimelockAlert {
 
   /// When the chain it was read on was last synced, in Unix seconds.
   final int asOf;
+
+  /// That sync is days old: the time left stopped running down since,
+  /// so the date goes beside it.
+  final bool stale;
 }
 
 /// The preferences both apps keep, as the vault holds them, mirroring
@@ -3901,6 +3914,8 @@ class BackupWalletPreview {
     this.refused,
     this.lastReceiveIndex,
     this.timelockAlerts,
+    this.nameTaken = false,
+    this.livePinned = false,
   });
 
   factory BackupWalletPreview.fromJson(Map<String, dynamic> json) {
@@ -3917,6 +3932,8 @@ class BackupWalletPreview {
           : WalletTimelockAlerts.fromJson(
               json['timelock_alerts'] as Map<String, dynamic>,
             ),
+      nameTaken: json['name_taken'] as bool,
+      livePinned: json['live_pinned'] as bool,
     );
   }
 
@@ -3943,6 +3960,12 @@ class BackupWalletPreview {
   /// The timelock alerts of its own it comes back with, the settings of
   /// the backup applied or not. Null when it follows the settings.
   final WalletTimelockAlerts? timelockAlerts;
+
+  /// A wallet already watched on the same network bears this name.
+  final bool nameTaken;
+
+  /// It comes back among the wallets Live follows first.
+  final bool livePinned;
 
   /// Out of reach of the restore: already watched, or refused.
   bool get outOfReach => alreadyWatched || refused != null;

@@ -152,6 +152,21 @@ void main() {
       expect(off.appPrefs['notify.last_check'], isNull);
       expect(live.appPrefs['notify.last_check'], isNull);
     });
+
+    test('under a Live that reaches no server, which syncs nothing', () async {
+      for (final (state, syncs) in [
+        (WatchState.connecting, 1),
+        (WatchState.reconnecting, 1),
+        (WatchState.polling, 0),
+      ]) {
+        final bridge = _vault(
+          prefs: {'notify.background': 'live'},
+          preferences: _noticeOn,
+        )..watchStatus = LiveWatchStatus(state: state);
+        await run(bridge);
+        expect(bridge.syncAllCalls, syncs, reason: state.id);
+      }
+    });
   });
 
   test('a vault from before the stamp reads as no check yet', () {

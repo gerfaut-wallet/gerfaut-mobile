@@ -162,6 +162,12 @@ Future<String> setWalletTimelockAlerts({
 Future<String> walletsWithTimelocks({required String network}) =>
     RustLib.instance.api.crateApiWalletsWithTimelocks(network: network);
 
+/// The ids of those no path of which is the recovery one, for which the
+/// alerts on the recovery path alone say nothing. Returns a serialized
+/// `Vec<String>`.
+Future<String> walletsWithoutRecovery({required String network}) =>
+    RustLib.instance.api.crateApiWalletsWithoutRecovery(network: network);
+
 /// The wallets of a network whose timelocks are near or open, the most
 /// pressing first, a muted one included. Empty while the badge, the
 /// raise to the top and the notifications are all off. Returns a

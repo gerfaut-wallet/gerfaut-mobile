@@ -246,13 +246,42 @@ void main() {
 
   test('the reminders listed are those the threshold reaches', () {
     List<int> under(TimelockThreshold threshold, [List<int> set = const []]) =>
-        listedReminders(threshold, set);
+        listedReminders(TimelockAlerts(threshold: threshold, reminders: set));
     expect(under(const TimelockThreshold.days(30)), [14, 7, 3, 1]);
     expect(under(const TimelockThreshold.days(31)), [30, 14, 7, 3, 1]);
     expect(under(const TimelockThreshold.blocks(1008)), [3, 1]);
     expect(under(const TimelockThreshold.days(1)), isEmpty);
     // One set from the other app is shown, or could not be unset.
     expect(under(const TimelockThreshold.days(30), [21]), [21, 14, 7, 3, 1]);
+  });
+
+  test('the reminders reach as far as the furthest threshold in use', () {
+    List<int> beside(WalletTimelockAlerts own) =>
+        listedReminders(const TimelockAlerts(), [own]);
+    expect(
+      beside(
+        const WalletTimelockAlerts(threshold: TimelockThreshold.days(120)),
+      ),
+      [90, 30, 14, 7, 3, 1],
+    );
+    expect(
+      beside(
+        const WalletTimelockAlerts(threshold: TimelockThreshold.blocks(8640)),
+      ),
+      [30, 14, 7, 3, 1],
+    );
+    // Nearer than the settings', its own changes nothing, and neither
+    // does one of a wallet that is off or follows the settings.
+    for (final own in const [
+      WalletTimelockAlerts(threshold: TimelockThreshold.days(5)),
+      WalletTimelockAlerts(
+        enabled: false,
+        threshold: TimelockThreshold.days(120),
+      ),
+      WalletTimelockAlerts(),
+    ]) {
+      expect(beside(own), [14, 7, 3, 1]);
+    }
   });
 
   group('the settings', () {
@@ -455,6 +484,52 @@ void main() {
       expect(find.text('3 days'), findsOneWidget);
     });
 
+    testWidgets('a wallet with its own threshold brings its reminders', (
+      tester,
+    ) async {
+      final bridge = _vault(
+        wallets: [
+          makeMeta(
+            id: 'w1',
+            name: 'Cold storage',
+            timelockAlerts: const WalletTimelockAlerts(
+              threshold: TimelockThreshold.days(60),
+            ),
+          ),
+        ],
+      )..timelocked = {'w1'};
+      await _open(tester, bridge, _page);
+      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('90 days'), findsNothing);
+    });
+
+    testWidgets('a wallet with no path named Recovery says it gets no alert, '
+        'while it follows that path', (tester) async {
+      const words =
+          'No path of this wallet is named Recovery, so it gets no alert.';
+      final bridge =
+          _vault(
+              alerts: const TimelockAlerts(
+                badge: true,
+                paths: AlertPaths.recovery,
+              ),
+            )
+            ..timelocked = {'w1', 'w3'}
+            ..withoutRecovery = {'w3'};
+      await _open(tester, bridge, _page);
+      expect(find.text(words), findsOneWidget);
+      expect(_top(tester, words), greaterThan(_top(tester, 'Inheritance')));
+      // A screen reader comes to it there, not with the rest of the card.
+      expect(find.bySemanticsLabel(words), findsOneWidget);
+      await _follow(tester, 'Inheritance', 'Off');
+      expect(find.text(words), findsNothing);
+      await _follow(tester, 'Inheritance', 'Same as above');
+      expect(find.text(words), findsOneWidget);
+      // Nothing asked for, there is no alert to miss.
+      await _tap(tester, _switch('Mark in the wallet list'));
+      expect(find.text(words), findsNothing);
+    });
+
     testWidgets('a wallet leaves them for its own, and comes back', (
       tester,
     ) async {
@@ -626,6 +701,17 @@ void main() {
       expect(find.byIcon(LucideIcons.lockOpen), findsOneWidget);
       // Marked, not moved.
       expect(_top(tester, 'Spending'), lessThan(_top(tester, 'Inheritance')));
+    });
+
+    testWidgets('dates an alert read from an old sync', (tester) async {
+      final bridge = _vault(alerts: _marked)
+        ..timelocksNear = [makeTimelockAlert('w1', stale: true)];
+      await _open(tester, bridge, const HomeScreen());
+      final day = formatDate(1750000000);
+      expect(
+        find.text('Recovery opens in about 12 days, last synced $day'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a muted alert neither marks nor moves', (tester) async {

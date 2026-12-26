@@ -289,6 +289,10 @@ abstract class GerfautBridge {
   /// of the list.
   Future<List<String>> walletsWithTimelocks(Network network);
 
+  /// Those of them "Recovery only" says nothing of: no path of theirs is
+  /// the recovery one.
+  Future<List<String>> walletsWithoutRecovery(Network network);
+
   /// The wallets of [network] whose timelocks are near or open, the most
   /// pressing first, the muted ones included. Empty while the mark, the
   /// move to the top and the notice are all off.
@@ -739,6 +743,12 @@ class RustBridge implements GerfautBridge {
   @override
   Future<List<String>> walletsWithTimelocks(Network network) async {
     final raw = await rust.walletsWithTimelocks(network: network.id);
+    return [for (final id in _decode(raw) as List) id as String];
+  }
+
+  @override
+  Future<List<String>> walletsWithoutRecovery(Network network) async {
+    final raw = await rust.walletsWithoutRecovery(network: network.id);
     return [for (final id in _decode(raw) as List) id as String];
   }
 

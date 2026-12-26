@@ -494,6 +494,7 @@ TimelockAlert makeTimelockAlert(
   int coins = 1,
   int of = 1,
   MutedUntil? muted,
+  bool stale = false,
 }) {
   return TimelockAlert(
     walletId: walletId,
@@ -514,6 +515,7 @@ TimelockAlert makeTimelockAlert(
     onTop: muted == null,
     muted: muted,
     asOf: 1750000000,
+    stale: stale,
   );
 }
 
@@ -1831,6 +1833,16 @@ class FakeBridge implements GerfautBridge {
   /// The wallets with a timelock.
   Set<String> timelocked = {};
 
+  /// Those of them with no path named Recovery.
+  Set<String> withoutRecovery = {};
+
+  @override
+  Future<List<String>> walletsWithoutRecovery(Network network) async => [
+    for (final wallet in wallets)
+      if (wallet.network == network && withoutRecovery.contains(wallet.id))
+        wallet.id,
+  ];
+
   /// Hook of the list of wallets with a timelock; throw to have it fail.
   void Function()? onWalletsWithTimelocks;
 
@@ -1878,6 +1890,7 @@ class FakeBridge implements GerfautBridge {
             onTop: alert.onTop && asked.onTop,
             muted: alert.muted,
             asOf: alert.asOf,
+            stale: alert.stale,
           ),
     ];
   }

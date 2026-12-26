@@ -18,15 +18,17 @@ import 'state.dart';
 
 /// "Recovery opens in about 12 days", "Recovery is open": the words of
 /// the core's notification. With [counted], for how many of the
-/// wallet's coins, when not for all: "… for 1 of 2 coins".
+/// wallet's coins, when not for all: "… for 1 of 2 coins". From an old
+/// sync, with its date: "Recovery is open, last synced Dec 22, 2026".
 String timelockSentence(TimelockAlert alert, {bool counted = false}) {
+  final asOf = alert.stale ? ', last synced ${formatDate(alert.asOf)}' : '';
   final said = switch (alert.standing) {
     TimelockOpen() => '${alert.path} is open',
     TimelockClosing(:final until) =>
       '${alert.path} opens in ${roundedWait(until.remainingSeconds ?? 0)}',
   };
-  if (!counted || alert.coins >= alert.of) return said;
-  return '$said for ${alert.coins} of ${alert.of} coins';
+  if (!counted || alert.coins >= alert.of) return '$said$asOf';
+  return '$said for ${alert.coins} of ${alert.of} coins$asOf';
 }
 
 /// A clock while the path is on its way, an open lock once it is there.
@@ -162,6 +164,17 @@ final timelockWalletsProvider = FutureProvider.autoDispose<List<String>>((
   final (read, _) = await (settings, wallets).wait;
   return bridge.walletsWithTimelocks(read.activeNetwork);
 });
+
+/// Those of them with no path named Recovery.
+final walletsWithoutRecoveryProvider = FutureProvider.autoDispose<List<String>>(
+  (ref) async {
+    final bridge = ref.watch(bridgeProvider);
+    final settings = ref.watch(settingsProvider.future);
+    final wallets = ref.watch(walletsProvider.future);
+    final (read, _) = await (settings, wallets).wait;
+    return bridge.walletsWithoutRecovery(read.activeNetwork);
+  },
+);
 
 // --- the notices of the open app ---------------------------------------
 
