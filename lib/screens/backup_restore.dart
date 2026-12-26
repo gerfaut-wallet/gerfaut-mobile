@@ -913,9 +913,13 @@ class _WalletRow extends StatelessWidget {
                         ),
                       ),
                     for (final words in [
+                      if (wallet.nameTaken)
+                        'You already watch a wallet with this name.',
                       ?receiveWords(wallet),
                       if (wallet.timelockAlerts case final own?)
                         ownAlertsWords(own),
+                      if (wallet.livePinned)
+                        'Comes back with "Always watch live first" on.',
                     ])
                       Padding(
                         padding: const EdgeInsets.only(top: GerfautSpacing.xs),

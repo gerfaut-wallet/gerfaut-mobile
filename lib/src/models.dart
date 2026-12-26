@@ -3908,6 +3908,8 @@ class BackupWalletPreview {
     this.refused,
     this.lastReceiveIndex,
     this.timelockAlerts,
+    this.nameTaken = false,
+    this.livePinned = false,
   });
 
   factory BackupWalletPreview.fromJson(Map<String, dynamic> json) {
@@ -3924,6 +3926,8 @@ class BackupWalletPreview {
           : WalletTimelockAlerts.fromJson(
               json['timelock_alerts'] as Map<String, dynamic>,
             ),
+      nameTaken: json['name_taken'] as bool,
+      livePinned: json['live_pinned'] as bool,
     );
   }
 
@@ -3950,6 +3954,12 @@ class BackupWalletPreview {
   /// The timelock alerts of its own it comes back with, the settings of
   /// the backup applied or not. Null when it follows the settings.
   final WalletTimelockAlerts? timelockAlerts;
+
+  /// A wallet already watched on the same network bears this name.
+  final bool nameTaken;
+
+  /// It comes back among the wallets Live follows first.
+  final bool livePinned;
 
   /// Out of reach of the restore: already watched, or refused.
   bool get outOfReach => alreadyWatched || refused != null;
