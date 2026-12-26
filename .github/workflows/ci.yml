@@ -182,8 +182,7 @@ jobs:
   # the real app, its Rust core built and loaded through the bridge, a
   # vault created and its key kept by the Keystore (app_test.dart), then
   # every main screen drawn at a phone's size and at a foldable's inner
-  # display (screens_test.dart). Neither reaches the network. One image,
-  # kept with its AVD in the Actions cache.
+  # display (screens_test.dart). Neither reaches the network.
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -215,26 +214,29 @@ jobs:
           path: gerfaut-core
           persist-credentials: false
 
-      # The image under the runner's ANDROID_HOME, and the AVD without its
-      # disks, which every boot makes again from the image.
-      - name: Cache the system image and the AVD
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            /usr/local/lib/android/sdk/system-images/android-36/google_apis/x86_64
-            ~/.android/avd
-            !~/.android/avd/*.avd/*.img
-            !~/.android/avd/*.avd/*.qcow2
-            !~/.android/avd/*.avd/*.lock
-            !~/.android/avd/*.avd/snapshots
-          key: avd-${{ runner.os }}-${{ env.SYSTEM_IMAGE }}-pixel_6-v2
+      # In the background: its image downloads and Android boots while the
+      # next steps install Flutter. The step that waits for it, below,
+      # prints what it said and fails if it did. The image is downloaded
+      # each time, which is no slower than reading it from the Actions
+      # cache.
+      - name: Start the emulator
+        run: |
+          (
+            status=0
+            gerfaut-mobile/.github/android-emulator.sh start > "$RUNNER_TEMP/emulator.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/emulator.status"
+          ) < /dev/null > /dev/null 2>&1 &
 
       - uses: ./gerfaut-mobile/.github/actions/flutter
       - run: flutter pub get
         working-directory: gerfaut-mobile
 
-      - name: Start the emulator
-        run: gerfaut-mobile/.github/android-emulator.sh start
+      - name: Wait for the emulator
+        timeout-minutes: 12
+        run: |
+          until [ -s "$RUNNER_TEMP/emulator.status" ]; do sleep 1; done
+          cat "$RUNNER_TEMP/emulator.log"
+          exit "$(cat "$RUNNER_TEMP/emulator.status")"
 
       # Both files in one run: two runs in a row would let the second read
       # the first one's address of the app in the device log. app_test.dart
