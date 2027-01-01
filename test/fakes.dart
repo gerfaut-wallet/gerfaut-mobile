@@ -2300,8 +2300,14 @@ class FakeBridge implements GerfautBridge {
   /// What the indicator reads: a clearnet backend unless a test says.
   TorActivity torActivityAnswer = const TorOff();
 
+  /// How many times the indicator was read.
+  int torActivityCalls = 0;
+
   @override
-  Future<TorActivity> torActivity() async => torActivityAnswer;
+  Future<TorActivity> torActivity() async {
+    torActivityCalls++;
+    return torActivityAnswer;
+  }
 
   /// What the diagnostics read, unless a test says; every context the
   /// app sent, as JSON.

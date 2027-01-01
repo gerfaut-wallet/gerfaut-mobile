@@ -94,7 +94,8 @@ const torActivityEvery = (
 );
 
 /// Whether the connections go through Tor right now, read from the
-/// core's transport while something on screen shows it.
+/// core's transport while something on screen shows it. Out of sight no
+/// clock runs; it is read again the moment the app is back.
 final torActivityProvider = FutureProvider.autoDispose<TorActivity>((
   ref,
 ) async {
@@ -105,12 +106,13 @@ final torActivityProvider = FutureProvider.autoDispose<TorActivity>((
   // already go out without it. Once per write: the settings are kept
   // while they are read again.
   ref.watch(settingsProvider.select((settings) => settings.value));
+  final inFront = ref.watch(appInFrontProvider);
   TorActivity? activity;
   try {
     return activity = await bridge.torActivity();
   } finally {
     // Read again after a failed read too: the next one may answer.
-    if (ref.mounted) {
+    if (inFront && ref.mounted) {
       final again = Timer(
         activity is TorConnecting
             ? torActivityEvery.connecting
