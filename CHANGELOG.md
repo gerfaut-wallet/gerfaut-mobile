@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - On a wallet's page, going back to a tab you had scrolled far down is now as quick as opening it. The list used to build again every row above the one you were on.
+- On a wallet with thousands of transactions, grouping them by month takes much less work each time its page is drawn.
 
 ## [0.2.0] - 2027-01-01
 
