@@ -117,6 +117,41 @@ void main() {
     expect(bridge.syncWalletCalls + bridge.syncAllCalls, networkCalls);
   });
 
+  testWidgets('a live sync that ends as the app comes back is on the page', (
+    tester,
+  ) async {
+    // The return reads the vault before the sync has written to it: the
+    // core's word, heard after, reads it again.
+    final bridge = await _onWalletPage(tester);
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    bridge.syncChangesController.add(_told(const CoreSyncRunning()));
+    await tester.pump();
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.clock), findsNothing);
+
+    _paid(bridge);
+    bridge.syncChangesController.add(_told(const CoreSyncIdle()));
+    await tester.pump();
+    bridge.liveController.add(
+      LiveWalletSynced(
+        SyncReport(
+          walletId: 'w1',
+          newTxCount: 1,
+          balance: makeBalance(60000),
+          tipHeight: 100,
+          tookMs: 1,
+          backend: 'electrum.example.org',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byIcon(LucideIcons.clock), findsWidgets);
+  });
+
   testWidgets('the app passing through inactive alone reads nothing again', (
     tester,
   ) async {

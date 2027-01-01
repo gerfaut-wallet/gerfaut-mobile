@@ -999,6 +999,12 @@ class SyncController extends Notifier<WalletSyncs> {
   /// runs, once the core has taken that sync's ticket.
   final Map<String, int> _ownRuns = {};
 
+  /// The wallets read again as the core said their sync ended, with no
+  /// word of them since. Live says the end of the same sync a moment
+  /// later, with nothing more to read. Any newer word of the wallet
+  /// takes it out: what ends next is another sync.
+  final Set<String> _readAtEnd = {};
+
   @override
   WalletSyncs build() {
     ref.onDispose(() {
@@ -1041,6 +1047,7 @@ class SyncController extends Notifier<WalletSyncs> {
     if (_changes != null) return;
     void lost() {
       _changes = null;
+      _readAtEnd.clear();
       _apply(const CoreSyncLost());
     }
 
@@ -1068,8 +1075,10 @@ class SyncController extends Notifier<WalletSyncs> {
     final change = _toldBy(told);
     final ended = change is CoreSyncSettled && state.of(id) is WalletSyncing;
     _apply(change);
+    _readAtEnd.remove(id);
     if (ended && !_ownRuns.containsKey(id) && state.syncingAll == null) {
       _invalidateWallet(id);
+      _readAtEnd.add(id);
       ref.invalidate(lastBackgroundCheckProvider);
     }
   }
@@ -1084,15 +1093,22 @@ class SyncController extends Notifier<WalletSyncs> {
   /// failure it showed, go with it.
   void forget(String walletId) => _apply(WalletRemoved(walletId));
 
-  /// A sync that did not start here changed this wallet: the live
-  /// watch saw it move and synced it in the core.
-  void refreshed(String walletId) => _invalidateWallet(walletId);
-
   /// A sync that did not start here ended: the live watch saw the
   /// wallet move and synced it in the core. [failure] is its failure in
   /// the screens' words, or null when it succeeded.
-  void syncedElsewhere(String walletId, {String? failure}) =>
-      _apply(LiveSyncHeard(walletId, failure));
+  void syncedElsewhere(String walletId, {String? failure}) {
+    // A failure is the last Live says of that sync: [refreshed] does
+    // not follow.
+    if (failure != null) _readAtEnd.remove(walletId);
+    _apply(LiveSyncHeard(walletId, failure));
+  }
+
+  /// A sync that did not start here changed this wallet: the live
+  /// watch saw it move and synced it in the core. Read again, unless
+  /// the core's own word of that sync already had it read.
+  void refreshed(String walletId) {
+    if (!_readAtEnd.remove(walletId)) _invalidateWallet(walletId);
+  }
 
   /// Runs one wallet operation with the sync bookkeeping: the wallet is
   /// marked in flight under a ticket of its own, the answer settles it
