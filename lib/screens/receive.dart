@@ -282,49 +282,56 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
                     ),
                   ),
                 )
-              : ListView(
-                  padding: pageInsets(context),
-                  children: [
-                    // A watched address has one row: nothing to filter.
-                    // Waits for the wallet, so the switch never shows
-                    // only to go.
-                    if (meta != null && !single) ...[
-                      _UnusedOnlySwitch(
-                        // Off while the reused ones are shown: the two
-                        // never list together, and turning it on leaves
-                        // them.
-                        value: unusedOnly && !showReused,
-                        onChanged: (on) {
-                          setState(() => _askedReused = false);
-                          ref
-                              .read(receiveUnusedOnlyProvider.notifier)
-                              .persist(on);
-                        },
-                      ),
-                      const SizedBox(height: GerfautSpacing.sm),
-                    ],
-                    _AddressBlock(
-                      entry: entry,
-                      single: single,
-                      oneAddress: oneAddress,
-                      // One address to give is always the one shown
-                      // before: nothing to warn about.
-                      shownBefore: !oneAddress && _shownBefore,
-                      neverSynced:
-                          meta != null && !single && meta.lastSync == null,
-                      offset: _offset,
-                      gap: unusedInARow(list!, min(_offset, list.length - 1)),
-                      hasNext: hasNext,
-                      gapLimit: gapLimit,
-                      copied: _copied,
-                      onCopy: () => _copy(entry.address),
-                      onEnlarge: () => _enlarge(entry.address),
-                      onNext: () => _moveTo(min(_offset + 1, maxReceivePeek)),
-                      onFirst: () => _moveTo(0),
-                      newAddress: seek,
-                      onNewAddress: _seekNewAddress,
+              : SliverPage(
+                  slivers: [
+                    SliverList.list(
+                      children: [
+                        // A watched address has one row: nothing to filter.
+                        // Waits for the wallet, so the switch never shows
+                        // only to go.
+                        if (meta != null && !single) ...[
+                          _UnusedOnlySwitch(
+                            // Off while the reused ones are shown: the two
+                            // never list together, and turning it on leaves
+                            // them.
+                            value: unusedOnly && !showReused,
+                            onChanged: (on) {
+                              setState(() => _askedReused = false);
+                              ref
+                                  .read(receiveUnusedOnlyProvider.notifier)
+                                  .persist(on);
+                            },
+                          ),
+                          const SizedBox(height: GerfautSpacing.sm),
+                        ],
+                        _AddressBlock(
+                          entry: entry,
+                          single: single,
+                          oneAddress: oneAddress,
+                          // One address to give is always the one shown
+                          // before: nothing to warn about.
+                          shownBefore: !oneAddress && _shownBefore,
+                          neverSynced:
+                              meta != null && !single && meta.lastSync == null,
+                          offset: _offset,
+                          gap: unusedInARow(
+                            list!,
+                            min(_offset, list.length - 1),
+                          ),
+                          hasNext: hasNext,
+                          gapLimit: gapLimit,
+                          copied: _copied,
+                          onCopy: () => _copy(entry.address),
+                          onEnlarge: () => _enlarge(entry.address),
+                          onNext: () =>
+                              _moveTo(min(_offset + 1, maxReceivePeek)),
+                          onFirst: () => _moveTo(0),
+                          newAddress: seek,
+                          onNewAddress: _seekNewAddress,
+                        ),
+                        const SizedBox(height: GerfautSpacing.lg),
+                      ],
                     ),
-                    const SizedBox(height: GerfautSpacing.lg),
                     ..._auditCards(
                       tokens,
                       audit,
@@ -344,7 +351,7 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     );
   }
 
-  /// The revealed addresses, one card per keychain.
+  /// The revealed addresses, one card per keychain, as slivers.
   List<Widget> _auditCards(
     GerfautTokens tokens,
     AsyncValue<AddressList> audit,
@@ -356,11 +363,13 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     final list = audit.value;
     if (list == null && audit.hasError) {
       return [
-        LoadFailure(
-          what: 'The addresses',
-          error: audit.error,
-          centered: false,
-          onRetry: () => ref.invalidate(addressListProvider(widget.walletId)),
+        SliverToBoxAdapter(
+          child: LoadFailure(
+            what: 'The addresses',
+            error: audit.error,
+            centered: false,
+            onRetry: () => ref.invalidate(addressListProvider(widget.walletId)),
+          ),
         ),
       ];
     }
@@ -368,23 +377,28 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
     // page is: an address's fiat value depends on it.
     if (list == null || network == null) {
       return [
-        Text(
-          'Loading addresses…',
-          style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+        SliverToBoxAdapter(
+          child: Text(
+            'Loading addresses…',
+            style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+          ),
         ),
       ];
     }
     final reuse = list.reuse;
     final only = listed == _Listed.reused ? reused : null;
     return [
-      if (reused != null) ...[
-        _ReusedNote(
-          count: reused.count,
-          shown: only != null,
-          onShow: (shown) => setState(() => _askedReused = shown),
+      if (reused != null)
+        SliverList.list(
+          children: [
+            _ReusedNote(
+              count: reused.count,
+              shown: only != null,
+              onShow: (shown) => setState(() => _askedReused = shown),
+            ),
+            const SizedBox(height: GerfautSpacing.gutter),
+          ],
         ),
-        const SizedBox(height: GerfautSpacing.gutter),
-      ],
       if (single)
         _AddressCard(
           title: 'Watched address',
@@ -404,7 +418,9 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           listed: listed,
           capped: list.truncated && list.external.length >= _listedCap,
         ),
-        const SizedBox(height: GerfautSpacing.gutter),
+        const SliverToBoxAdapter(
+          child: SizedBox(height: GerfautSpacing.gutter),
+        ),
         _AddressCard(
           key: const ValueKey('change'),
           title: 'Change',
@@ -416,24 +432,28 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
           capped: list.truncated && list.internal.length >= _listedCap,
         ),
       ],
-      if (only?.truncated ?? list.truncated) ...[
-        const SizedBox(height: GerfautSpacing.sm),
-        Text(
-          only != null
-              ? 'Only the first $_listedCap reused addresses of each '
-                    'keychain are listed.'
-              : 'Long keychains are capped: only the first $_listedCap '
-                    'addresses of each are listed.',
-          style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-        ),
-      ],
-      if (reuse is OneAddressPaid && reuse.payments > 1) ...[
-        const SizedBox(height: GerfautSpacing.sm),
-        Text(
-          _oneAddressWords(reuse),
-          style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-        ),
-      ],
+      SliverList.list(
+        children: [
+          if (only?.truncated ?? list.truncated) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              only != null
+                  ? 'Only the first $_listedCap reused addresses of each '
+                        'keychain are listed.'
+                  : 'Long keychains are capped: only the first $_listedCap '
+                        'addresses of each are listed.',
+              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+            ),
+          ],
+          if (reuse is OneAddressPaid && reuse.payments > 1) ...[
+            const SizedBox(height: GerfautSpacing.sm),
+            Text(
+              _oneAddressWords(reuse),
+              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+            ),
+          ],
+        ],
+      ),
     ];
   }
 }
@@ -931,7 +951,8 @@ class _ReusedNote extends StatelessWidget {
 }
 
 /// One keychain: a card with its label, a hint, the first rows and a
-/// way to unfold the rest. Each card unfolds on its own.
+/// way to unfold the rest. Each card unfolds on its own. A sliver of the
+/// page.
 class _AddressCard extends StatefulWidget {
   const _AddressCard({
     super.key,
@@ -980,7 +1001,9 @@ class _AddressCardState extends State<_AddressCard> {
     // Measured on every row: the column holds still when the filter
     // turns.
     final indexSlot = _indexSlot(context, tokens, _indexDigits(rows));
-    final shown = _expanded ? listed : listed.take(_collapsedRows).toList();
+    final shown = _expanded
+        ? listed.length
+        : min(listed.length, _collapsedRows);
     final empty = rows.isEmpty
         ? widget.listed == _Listed.reused
               ? 'No address in this list was reused.'
@@ -990,7 +1013,7 @@ class _AddressCardState extends State<_AddressCard> {
         : widget.capped
         ? 'The first $_listedCap addresses have all been used.'
         : 'Every address in this list has been used.';
-    return Register(
+    return SliverRegister(
       head: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1015,23 +1038,20 @@ class _AddressCardState extends State<_AddressCard> {
           ],
         ],
       ),
-      rows: [
-        if (empty != null)
-          Padding(
-            padding: const EdgeInsets.all(GerfautSpacing.md),
-            child: Text(
-              empty,
-              style: tokens.bodySmall.copyWith(color: tokens.textMuted),
-            ),
-          )
-        else
-          for (final row in shown)
-            _AddressRowTile(
-              row: row,
+      rowCount: empty != null ? 1 : shown,
+      rowBuilder: (index) => empty != null
+          ? Padding(
+              padding: const EdgeInsets.all(GerfautSpacing.md),
+              child: Text(
+                empty,
+                style: tokens.bodySmall.copyWith(color: tokens.textMuted),
+              ),
+            )
+          : _AddressRowTile(
+              row: listed[index],
               network: widget.network,
               indexSlot: indexSlot,
             ),
-      ],
       foot: listed.length > _collapsedRows
           ? DisclosureButton(
               label: _expanded ? 'Show less' : 'Show all ${listed.length}',

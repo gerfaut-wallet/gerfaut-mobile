@@ -107,11 +107,15 @@ void _usePhone(WidgetTester tester, {double height = 6000}) {
   addTearDown(tester.view.reset);
 }
 
-/// The frame that holds [text], under the head that names it.
-Finder _registerOf(String text) => find.ancestor(
-  of: find.textContaining(text),
-  matching: find.byType(Register),
+/// The frames of the page: the facts, and the two lists, whose rows are
+/// built as they come on screen.
+final Finder _registers = find.byWidgetPredicate(
+  (widget) => widget is Register || widget is SliverRegister,
 );
+
+/// The frame that holds [text], under the head that names it.
+Finder _registerOf(String text) =>
+    find.ancestor(of: find.textContaining(text), matching: _registers);
 
 ProviderContainer _containerOf(WidgetTester tester) {
   return ProviderScope.containerOf(
@@ -426,7 +430,7 @@ void main() {
     await tester.pumpWidget(_app(bridge));
     await tester.pumpAndSettle();
 
-    expect(find.byType(Register), findsNWidgets(3));
+    expect(_registers, findsNWidgets(3));
     int rows(String head) => find
         .descendant(of: _registerOf(head), matching: find.byType(IoRow))
         .evaluate()
@@ -447,6 +451,6 @@ void main() {
     // A RenderFlex that overflowed lands here: at this size a row that
     // cannot hold its figure is the first thing to go.
     expect(tester.takeException(), isNull);
-    expect(find.byType(Register), findsNWidgets(3));
+    expect(_registers, findsNWidgets(3));
   });
 }
