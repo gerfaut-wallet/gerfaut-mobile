@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gerfaut/screens/tx_detail.dart';
 import 'package:gerfaut/src/models.dart';
 import 'package:gerfaut/widgets/address_chip.dart';
+import 'package:gerfaut/widgets/fitted_text.dart';
 import 'package:gerfaut/widgets/io_row.dart';
 
+import 'broadcast_test.dart' show broadcastApp, preview;
 import 'fakes.dart';
 import 'parity_test.dart' show app;
 import 'receive_test.dart' show receiveApp, syncedMeta;
@@ -45,6 +47,28 @@ Future<int> _built<T extends Widget>(Future<void> Function() act) async {
 ScrollPosition _pageOf(WidgetTester tester) =>
     tester.state<ScrollableState>(find.byType(Scrollable).first).position;
 
+/// Every address shown between here and the foot of the page.
+Future<Set<String>> _readDown(WidgetTester tester) async {
+  final seen = <String>{};
+  void look() {
+    for (final widget in tester.allWidgets) {
+      if (widget is AddressChip) seen.add(widget.value);
+      if (widget is GroupedAddress) seen.add(widget.address);
+    }
+  }
+
+  look();
+  while (_pageOf(tester).extentAfter > 0) {
+    final page = _pageOf(tester);
+    // Less than what is on screen: no row goes by unread.
+    final next = page.pixels + page.viewportDimension * 0.8;
+    page.jumpTo(next.clamp(0, page.maxScrollExtent).toDouble());
+    await tester.pump();
+    look();
+  }
+  return seen;
+}
+
 void main() {
   group('a transaction with a thousand inputs', () {
     FakeBridge bridge() => FakeBridge(
@@ -78,27 +102,61 @@ void main() {
       _phone(tester);
       await tester.pumpWidget(_detail(bridge()));
       await tester.pumpAndSettle();
-      final seen = <String>{};
-      void look() => seen.addAll(
-        tester
-            .widgetList<AddressChip>(find.byType(AddressChip))
-            .map((chip) => chip.value),
-      );
-      look();
-      while (_pageOf(tester).extentAfter > 0) {
-        final page = _pageOf(tester);
-        page.jumpTo(
-          (page.pixels + 700).clamp(0, page.maxScrollExtent).toDouble(),
-        );
-        await tester.pump();
-        look();
-      }
+      final seen = await _readDown(tester);
       for (var i = 0; i < 1000; i++) {
         expect(seen, contains(_address('in', i)));
         expect(seen, contains(_address('out', i)));
       }
       expect(find.text('TECHNICAL'), findsOneWidget);
       expect(find.text('RAW TRANSACTION'), findsOneWidget);
+    });
+  });
+
+  group('the preview of a transaction with a thousand inputs', () {
+    FakeBridge bridge() => FakeBridge()
+      ..onPreview = (_, _) => makePreview(
+        inputs: [
+          for (var i = 0; i < 1000; i++)
+            TxInputPreview(
+              txid: 'a' * 64,
+              vout: i,
+              valueSats: 1000,
+              address: _address('in', i),
+              signed: true,
+            ),
+        ],
+        outputs: [
+          for (var i = 0; i < 1000; i++)
+            TxOutputPreview(
+              index: i,
+              valueSats: 900,
+              address: _address('out', i),
+            ),
+        ],
+      );
+
+    testWidgets('builds the rows on screen alone', (tester) async {
+      _phone(tester);
+      await tester.pumpWidget(broadcastApp(bridge()));
+      await tester.pumpAndSettle();
+      final rows = await _built<IoRow>(() => preview(tester));
+      expect(rows, lessThan(40));
+    });
+
+    testWidgets('reads down to its last output and to the facts under it', (
+      tester,
+    ) async {
+      _phone(tester);
+      await tester.pumpWidget(broadcastApp(bridge()));
+      await tester.pumpAndSettle();
+      await preview(tester);
+      final seen = await _readDown(tester);
+      for (var i = 0; i < 1000; i++) {
+        expect(seen, contains(_address('in', i)));
+        expect(seen, contains(_address('out', i)));
+      }
+      expect(find.text('TECHNICAL'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Broadcast'), findsOneWidget);
     });
   });
 

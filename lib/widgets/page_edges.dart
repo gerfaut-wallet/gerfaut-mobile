@@ -12,17 +12,19 @@ EdgeInsets pageInsets(BuildContext context) =>
 
 /// A page that is one scroll view, as a [ListView] with [pageInsets]
 /// would be, for one that holds a list long enough to be built as it
-/// comes on screen.
+/// comes on screen. A page over a foot gives its own [padding]: the foot
+/// is what stands on the system's bar.
 class SliverPage extends StatelessWidget {
-  const SliverPage({super.key, required this.slivers});
+  const SliverPage({super.key, required this.slivers, this.padding});
 
   final List<Widget> slivers;
+  final EdgeInsets? padding;
 
   @override
   Widget build(BuildContext context) => CustomScrollView(
     slivers: [
       SliverPadding(
-        padding: pageInsets(context),
+        padding: padding ?? pageInsets(context),
         sliver: SliverMainAxisGroup(slivers: slivers),
       ),
     ],
