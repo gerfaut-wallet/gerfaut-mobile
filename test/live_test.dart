@@ -2488,6 +2488,126 @@ void main() {
       expect(bridge.snapshotCalls, greaterThan(before));
     });
 
+    group('the core and the watch both say the end of a sync', () {
+      late FakeBridge bridge;
+      late ProviderContainer container;
+
+      Future<void> told(CoreSyncState state) async {
+        bridge.syncChangesController.add(
+          WalletSync(walletId: 'w1', state: state),
+        );
+        await pumpEventQueue();
+      }
+
+      Future<void> watched(LiveEvent event) async {
+        bridge.liveController.add(event);
+        await pumpEventQueue();
+      }
+
+      /// What a sync leaves in the vault, and what the screens show.
+      void holds(int sats) =>
+          bridge.snapshots['w1'] = makeSnapshot(totalSats: sats);
+      int? shown() =>
+          container.read(snapshotProvider('w1')).value?.balance.total;
+
+      /// The wallet on screen, both words listened to, no read counted.
+      setUp(() async {
+        bridge = _bridge();
+        holds(1);
+        container = withNotices(
+          bridge,
+          FakeLivePlatform(running: true, wanted: true),
+        );
+        await container.read(liveProvider.notifier).resume();
+        container.read(syncProvider.notifier).listen();
+        container.listen(snapshotProvider('w1'), (_, _) {});
+        await pumpEventQueue();
+        bridge.snapshotCalls = 0;
+      });
+
+      test('the wallet is read once a sync', () async {
+        for (final sats in [2, 3]) {
+          await told(const CoreSyncRunning());
+          holds(sats);
+          await told(const CoreSyncIdle());
+          expect(shown(), sats);
+          await watched(LiveWalletSynced(_report()));
+          expect(shown(), sats);
+        }
+        expect(bridge.snapshotCalls, 2);
+      });
+
+      test(
+        "the core's word of the next sync lost, the watch's is enough",
+        () async {
+          await told(const CoreSyncRunning());
+          await told(const CoreSyncIdle());
+          await watched(LiveWalletSynced(_report()));
+          holds(2);
+          await watched(LiveWalletSynced(_report()));
+          expect(shown(), 2);
+          expect(bridge.snapshotCalls, 2);
+        },
+      );
+
+      test(
+        'another sync under way, the late word of the watch reads',
+        () async {
+          await told(const CoreSyncRunning());
+          await told(const CoreSyncIdle());
+          await told(const CoreSyncRunning());
+          holds(2);
+          await watched(LiveWalletSynced(_report()));
+          expect(shown(), 2);
+          holds(3);
+          await told(const CoreSyncIdle());
+          expect(shown(), 3);
+        },
+      );
+
+      test('a failed sync leaves nothing that hides the next one', () async {
+        await told(const CoreSyncRunning());
+        holds(2);
+        await told(const CoreSyncFailed(message: 'reset', at: 1755000000));
+        await watched(const LiveSyncFailed(walletId: 'w1', message: 'reset'));
+        // Cut short, it may have written part of what it found.
+        expect(shown(), 2);
+        expect(bridge.snapshotCalls, 1);
+
+        holds(3);
+        await watched(LiveWalletSynced(_report()));
+        expect(shown(), 3);
+      });
+
+      test("the core's words stopped, the watch's are read on", () async {
+        await told(const CoreSyncRunning());
+        await told(const CoreSyncIdle());
+        await bridge.syncChangesController.close();
+        await pumpEventQueue();
+        holds(2);
+        await watched(LiveWalletSynced(_report()));
+        expect(shown(), 2);
+      });
+
+      test(
+        "a sync of the watch during the app's own is read at once",
+        () async {
+          bridge.syncGate = Completer<void>();
+          final own = container.read(syncProvider.notifier).syncWallet('w1');
+          await told(const CoreSyncRunning());
+          holds(2);
+          await watched(LiveWalletSynced(_report()));
+          expect(shown(), 2);
+
+          holds(3);
+          bridge.syncGate!.complete();
+          await own;
+          await told(const CoreSyncIdle());
+          expect(shown(), 3);
+        },
+      );
+    });
+
     test('the notice turned off takes Live down with it', () async {
       final bridge = _bridge();
       final platform = FakeLivePlatform(running: true, wanted: true);

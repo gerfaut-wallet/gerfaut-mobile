@@ -462,6 +462,83 @@ void main() {
       expect(find.text('Tor failed'), findsOneWidget);
     });
 
+    testWidgets('is read on its clock on screen, and never behind it', (
+      tester,
+    ) async {
+      final bridge = _home([])..torActivityAnswer = const TorConnecting(10);
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      bridge.torActivityCalls = 0;
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(torActivityEvery.connecting);
+      }
+      expect(bridge.torActivityCalls, 5);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      bridge.torActivityCalls = 0;
+      for (var i = 0; i < 120; i++) {
+        await tester.pump(const Duration(seconds: 30));
+      }
+      expect(bridge.torActivityCalls, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(bridge.torActivityCalls, 1);
+      await tester.pump(torActivityEvery.connecting);
+      expect(bridge.torActivityCalls, 2);
+    });
+
+    testWidgets('says where Tor stands as soon as the app is back', (
+      tester,
+    ) async {
+      final bridge = _home([])..torActivityAnswer = const TorOn(TorVia.system);
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      expect(find.text('Tor on'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      bridge.torActivityAnswer = const TorFailed('Tor stopped');
+      await tester.pump(const Duration(hours: 1));
+
+      // No clock moves here: the return alone asks.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Tor failed'), findsOneWidget);
+      expect(find.text('Tor on'), findsNothing);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('follows a setting written behind the screen', (tester) async {
+      final bridge = _home([])..torActivityAnswer = const TorOn(TorVia.system);
+      await tester.pumpWidget(app(bridge));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeScreen)),
+      );
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pumpAndSettle();
+      // A save still on its way as the app left the screen.
+      bridge
+        ..torActivityAnswer = const TorOff()
+        ..settings = const Settings(
+          activeNetwork: Network.testnet4,
+          backends: {},
+          appPrefs: {'onboarding.seen': '1'},
+          preferences: kPreferences,
+        );
+      container.invalidate(settingsProvider);
+      await tester.pumpAndSettle();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Tor off'), findsOneWidget);
+      expect(find.text('Tor on'), findsNothing);
+    });
+
     testWidgets('speaks the reason of a failure as a sentence of its own', (
       tester,
     ) async {
