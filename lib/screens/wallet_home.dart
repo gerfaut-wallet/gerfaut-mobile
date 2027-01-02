@@ -20,6 +20,7 @@ import '../widgets/count_badge.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/fitted_text.dart';
 import '../widgets/graduation.dart';
+import '../widgets/kept_place_list.dart';
 import '../widgets/load_failure.dart';
 import '../widgets/broadcast_failure_notice.dart';
 import '../widgets/mask_unsaved_notice.dart';
@@ -549,13 +550,16 @@ class _PinnedTabs extends SliverPersistentHeaderDelegate {
 /// One tab's list under the pinned tabs: its own scroll position, kept
 /// across a switch of tab, and its top clear of the tabs. [rows] is the
 /// list; without rows, [fill] takes what is left of the screen.
+///
+/// The tab off the screen is let go, never kept alive: a
+/// [NestedScrollView] scrolls every list it holds at once.
 class _TabPane extends StatelessWidget {
   const _TabPane({required this.storage, this.rows, this.fill, this.fillState})
     : assert((rows == null) != (fill == null)),
       assert((fill == null) == (fillState == null));
 
   final String storage;
-  final Widget? rows;
+  final SliverList? rows;
   final Widget? fill;
 
   /// What [fill] stands for (loading, empty, first sync, failure): a new
@@ -564,17 +568,20 @@ class _TabPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rows = this.rows;
     return CustomScrollView(
       key: PageStorageKey<String>(storage),
       slivers: [
         SliverOverlapInjector(
           handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
         ),
-        rows ??
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: FadeInPlace(state: fillState, child: fill!),
-            ),
+        if (rows != null)
+          KeptPlaceList(name: storage, list: rows)
+        else
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: FadeInPlace(state: fillState, child: fill!),
+          ),
       ],
     );
   }

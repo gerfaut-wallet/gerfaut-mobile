@@ -34,6 +34,43 @@ class LedgerMonth {
   final List<DayMark> marks;
 }
 
+/// What the reader's zone adds to UTC at a moment, in seconds.
+int zoneOffsetAt(int unixSeconds) =>
+    DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000)
+        .timeZoneOffset
+        .inSeconds;
+
+/// The local day of each moment, counted from January 1, 1970.
+///
+/// Asking the zone is slow, and a history asks for every row. The offset
+/// is read at both ends of a week instead, and holds for all of it when
+/// the two agree: since the first block, no zone has changed its clocks
+/// and changed them back in less than three weeks. In a week where the
+/// clocks change, each moment is asked for.
+class _LocalDays {
+  _LocalDays(this._offsetAt);
+
+  static const int _day = 86400;
+  static const int _week = 7 * _day;
+
+  final int Function(int unixSeconds) _offsetAt;
+
+  /// The offset at the start of each week met so far.
+  final Map<int, int> _offsets = {};
+
+  int _opening(int week) =>
+      _offsets.putIfAbsent(week, () => _offsetAt(week * _week));
+
+  int of(int unixSeconds) {
+    final week = unixSeconds ~/ _week;
+    final opening = _opening(week);
+    final offset = opening == _opening(week + 1)
+        ? opening
+        : _offsetAt(unixSeconds);
+    return (unixSeconds + offset) ~/ _day;
+  }
+}
+
 /// The months a history is parted by, each by the place of its first
 /// row in [sorted]. Empty when it all falls in one month: a single band
 /// would only repeat what its rows say on their own. What waits for a
@@ -41,7 +78,14 @@ class LedgerMonth {
 ///
 /// The core orders by block, and a block's date can step back an hour
 /// or two, so a month only ever gives way to an earlier one.
-Map<int, LedgerMonth> monthsOf(List<TxSummary> sorted) {
+///
+/// [offsetAt] is the zone the months are read in, the reader's.
+Map<int, LedgerMonth> monthsOf(
+  List<TxSummary> sorted, {
+  int Function(int unixSeconds) offsetAt = zoneOffsetAt,
+}) {
+  final localDays = _LocalDays(offsetAt);
+  ({int ordinal, String label, int first, int days})? of;
   final labels = <int, ({String label, int days})>{};
   final marks = <int, Map<int, DayMark>>{};
   final starts = <int, int>{};
@@ -49,12 +93,16 @@ Map<int, LedgerMonth> monthsOf(List<TxSummary> sorted) {
   for (final (index, tx) in sorted.indexed) {
     final timestamp = tx.status.confirmed ? tx.status.timestamp : null;
     if (timestamp == null) continue;
-    final of = monthOf(timestamp);
+    final localDay = localDays.of(timestamp);
+    if (of == null || localDay < of.first || localDay >= of.first + of.days) {
+      of = monthOf(localDay);
+    }
+    final day = localDay - of.first + 1;
     labels[of.ordinal] = (label: of.label, days: of.days);
     final days = marks.putIfAbsent(of.ordinal, () => {});
-    final known = days[of.day];
-    days[of.day] = DayMark(
-      of.day,
+    final known = days[day];
+    days[day] = DayMark(
+      day,
       received: (known?.received ?? false) || tx.netSats >= 0,
       sent: (known?.sent ?? false) || tx.netSats < 0,
     );

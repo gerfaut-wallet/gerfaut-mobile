@@ -109,38 +109,45 @@ class _Detail extends ConsumerWidget {
     );
     final raw = extras != null && extras.rawHex.isNotEmpty;
 
-    return ListView(
-      padding: pageInsets(context),
-      children: [
-        // What happened, and on the band under it the two facts that
-        // name the transaction.
-        Container(
-          decoration: SectionCard.frame(tokens),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(GerfautSpacing.md),
-                child: _Hero(detail: detail, network: network, tokens: tokens),
+    return SliverPage(
+      slivers: [
+        SliverList.list(
+          children: [
+            // What happened, and on the band under it the two facts that
+            // name the transaction.
+            Container(
+              decoration: SectionCard.frame(tokens),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(GerfautSpacing.md),
+                    child: _Hero(
+                      detail: detail,
+                      network: network,
+                      tokens: tokens,
+                    ),
+                  ),
+                  Strip(
+                    place: StripPlace.foot,
+                    child: _QuickFacts(summary: summary, tokens: tokens),
+                  ),
+                ],
               ),
-              Strip(
-                place: StripPlace.foot,
-                child: _QuickFacts(summary: summary, tokens: tokens),
+            ),
+            const SizedBox(height: GerfautSpacing.lg),
+            TxDiagram(
+              inputs: _inputBranches(
+                detail,
+                coinbase: coinbase,
+                coinbaseValue: outputTotal,
               ),
-            ],
-          ),
+              outputs: _outputBranches(detail),
+              feeSats: summary.feeSats,
+            ),
+            const SizedBox(height: GerfautSpacing.lg),
+          ],
         ),
-        const SizedBox(height: GerfautSpacing.lg),
-        TxDiagram(
-          inputs: _inputBranches(
-            detail,
-            coinbase: coinbase,
-            coinbaseValue: outputTotal,
-          ),
-          outputs: _outputBranches(detail),
-          feeSats: summary.feeSats,
-        ),
-        const SizedBox(height: GerfautSpacing.lg),
         _IoList(
           title: 'Inputs',
           entries: detail.inputs,
@@ -150,7 +157,9 @@ class _Detail extends ConsumerWidget {
           coinbaseValue: outputTotal,
           tokens: tokens,
         ),
-        const SizedBox(height: GerfautSpacing.gutter),
+        const SliverToBoxAdapter(
+          child: SizedBox(height: GerfautSpacing.gutter),
+        ),
         _IoList(
           title: 'Outputs',
           entries: detail.outputs,
@@ -160,12 +169,16 @@ class _Detail extends ConsumerWidget {
           coinbaseValue: null,
           tokens: tokens,
         ),
-        const SizedBox(height: GerfautSpacing.gutter),
-        _TechnicalCard(detail: detail, tokens: tokens),
-        if (raw) ...[
-          const SizedBox(height: GerfautSpacing.md),
-          _RawTransaction(hex: extras.rawHex, tokens: tokens),
-        ],
+        SliverList.list(
+          children: [
+            const SizedBox(height: GerfautSpacing.gutter),
+            _TechnicalCard(detail: detail, tokens: tokens),
+            if (raw) ...[
+              const SizedBox(height: GerfautSpacing.md),
+              _RawTransaction(hex: extras.rawHex, tokens: tokens),
+            ],
+          ],
+        ),
       ],
     );
   }
@@ -844,8 +857,9 @@ class _RawTransactionState extends State<_RawTransaction> {
 
 enum _IoSide { input, output }
 
-/// Inputs or outputs as one register: a role chip, the address, the
-/// amount. Wallet rows carry a Glacier wash and an emphasized chip.
+/// Inputs or outputs as one register, a sliver of the page: a role chip,
+/// the address, the amount. Wallet rows carry a Glacier wash and an
+/// emphasized chip.
 class _IoList extends StatelessWidget {
   const _IoList({
     required this.title,
@@ -872,7 +886,7 @@ class _IoList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final coinbase = side == _IoSide.input && (extras?.isCoinbase ?? false);
-    return Register(
+    return SliverRegister(
       head: IoListHeading(
         title: title,
         count: entries.length,
@@ -884,18 +898,19 @@ class _IoList extends StatelessWidget {
           ),
         ),
       ),
-      rows: [
-        for (final io in entries)
-          _IoRow(
-            io: io,
-            side: side,
-            coinbase: coinbase,
-            extras: extras,
-            reused: io.isMine && reused.contains(io.address),
-            coinbaseValue: coinbaseValue,
-            tokens: tokens,
-          ),
-      ],
+      rowCount: entries.length,
+      rowBuilder: (index) {
+        final io = entries[index];
+        return _IoRow(
+          io: io,
+          side: side,
+          coinbase: coinbase,
+          extras: extras,
+          reused: io.isMine && reused.contains(io.address),
+          coinbaseValue: coinbaseValue,
+          tokens: tokens,
+        );
+      },
     );
   }
 }

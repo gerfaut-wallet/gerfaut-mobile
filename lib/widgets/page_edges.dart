@@ -10,6 +10,27 @@ EdgeInsets pageInsets(BuildContext context) =>
     const EdgeInsets.all(GerfautSpacing.md) +
     EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
 
+/// A page that is one scroll view, as a [ListView] with [pageInsets]
+/// would be, for one that holds a list long enough to be built as it
+/// comes on screen. A page over a foot gives its own [padding]: the foot
+/// is what stands on the system's bar.
+class SliverPage extends StatelessWidget {
+  const SliverPage({super.key, required this.slivers, this.padding});
+
+  final List<Widget> slivers;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    slivers: [
+      SliverPadding(
+        padding: padding ?? pageInsets(context),
+        sliver: SliverMainAxisGroup(slivers: slivers),
+      ),
+    ],
+  );
+}
+
 /// A page that scrolls over an action held at its foot. A hairline parts
 /// the two while something is left under the fold, and goes once the end
 /// of the page shows.

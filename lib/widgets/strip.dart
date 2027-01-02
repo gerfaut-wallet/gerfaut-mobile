@@ -102,32 +102,107 @@ class Register extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Strip(
-              place: StripPlace.head,
-              padding: const EdgeInsets.symmetric(
-                horizontal: GerfautSpacing.md,
-                vertical: GerfautSpacing.sm,
-              ),
-              child: head,
-            ),
+            _RegisterHead(child: head),
             for (final (index, row) in rows.indexed) ...[
               if (index > 0)
                 Divider(height: 1, thickness: 1, color: tokens.rule),
               row,
             ],
-            if (foot != null)
-              Strip(
-                place: StripPlace.foot,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: GerfautSpacing.md,
-                ),
-                child: Align(alignment: Alignment.centerLeft, child: foot),
-              ),
+            if (foot != null) _RegisterFoot(child: foot!),
           ],
         ),
       ),
     );
   }
+}
+
+/// A [Register] among the slivers of a page, for rows that can run into
+/// the hundreds: each is built as it comes on screen. It looks the same.
+class SliverRegister extends StatelessWidget {
+  const SliverRegister({
+    super.key,
+    required this.head,
+    required this.rowCount,
+    required this.rowBuilder,
+    this.foot,
+  });
+
+  final Widget head;
+  final int rowCount;
+  final Widget Function(int index) rowBuilder;
+
+  /// What unfolds the rest of the rows.
+  final Widget? foot;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<GerfautTokens>()!;
+    return DecoratedSliver(
+      decoration: SectionCard.frame(tokens),
+      sliver: SliverPadding(
+        // Inside the hairline.
+        padding: const EdgeInsets.all(1),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              // One stop for a screen reader, as each row is.
+              child: Semantics(
+                container: true,
+                child: _RegisterHead(child: head),
+              ),
+            ),
+            SliverList.separated(
+              itemCount: rowCount,
+              separatorBuilder: (_, _) =>
+                  Divider(height: 1, thickness: 1, color: tokens.rule),
+              itemBuilder: (_, index) {
+                final row = rowBuilder(index);
+                if (foot != null || index < rowCount - 1) return row;
+                // What the last row paints follows the frame's corners.
+                return ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Strip.inner,
+                  ),
+                  child: row,
+                );
+              },
+            ),
+            if (foot != null)
+              SliverToBoxAdapter(child: _RegisterFoot(child: foot!)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RegisterHead extends StatelessWidget {
+  const _RegisterHead({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Strip(
+    place: StripPlace.head,
+    padding: const EdgeInsets.symmetric(
+      horizontal: GerfautSpacing.md,
+      vertical: GerfautSpacing.sm,
+    ),
+    child: child,
+  );
+}
+
+class _RegisterFoot extends StatelessWidget {
+  const _RegisterFoot({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Strip(
+    place: StripPlace.foot,
+    padding: const EdgeInsets.symmetric(horizontal: GerfautSpacing.md),
+    child: Align(alignment: Alignment.centerLeft, child: child),
+  );
 }
 
 /// The band that names the rows under it, in a long list: the month of

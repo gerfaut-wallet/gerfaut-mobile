@@ -456,71 +456,79 @@ class _BroadcastScreenState extends ConsumerState<BroadcastScreen> {
     final mark = _claimedMark(listed: preview.amountsListed);
     final inputsTotal = sideTotal(preview.inputs.map((i) => i.valueSats));
     return PinnedFoot(
-      page: ListView(
+      page: SliverPage(
         padding: const EdgeInsets.all(GerfautSpacing.md),
-        children: [
-          _Hero(preview: preview, tokens: tokens, sent: sent != null),
-          // The result opens its place under the hero.
-          OpeningPlace(
-            child: sent == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(top: GerfautSpacing.lg),
-                    child: _StatusCard(
-                      key: ValueKey(sent.txid),
-                      record: sent,
-                      sentTo: sent.backend,
-                    ),
-                  ),
-          ),
-          const SizedBox(height: GerfautSpacing.lg),
-          TxDiagram(
-            inputs: _inputBranches(preview.inputs),
-            outputs: _outputBranches(preview.outputs),
-            feeSats: preview.feeSats,
-            feeNote: claimed ? mark : null,
-          ),
-          if (preview.warnings.isNotEmpty) ...[
-            const SizedBox(height: GerfautSpacing.lg),
-            FieldLabel('Before you send', tokens: tokens),
-            const SizedBox(height: GerfautSpacing.sm),
-            for (final (index, warning) in preview.warnings.indexed) ...[
-              if (index > 0) const SizedBox(height: GerfautSpacing.sm),
-              _WarningRow(
-                warning: warning,
-                amountsDeclared: preview.amountsDeclared,
-                tokens: tokens,
+        slivers: [
+          SliverList.list(
+            children: [
+              _Hero(preview: preview, tokens: tokens, sent: sent != null),
+              // The result opens its place under the hero.
+              OpeningPlace(
+                child: sent == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(top: GerfautSpacing.lg),
+                        child: _StatusCard(
+                          key: ValueKey(sent.txid),
+                          record: sent,
+                          sentTo: sent.backend,
+                        ),
+                      ),
               ),
+              const SizedBox(height: GerfautSpacing.lg),
+              TxDiagram(
+                inputs: _inputBranches(preview.inputs),
+                outputs: _outputBranches(preview.outputs),
+                feeSats: preview.feeSats,
+                feeNote: claimed ? mark : null,
+              ),
+              if (preview.warnings.isNotEmpty) ...[
+                const SizedBox(height: GerfautSpacing.lg),
+                FieldLabel('Before you send', tokens: tokens),
+                const SizedBox(height: GerfautSpacing.sm),
+                for (final (index, warning) in preview.warnings.indexed) ...[
+                  if (index > 0) const SizedBox(height: GerfautSpacing.sm),
+                  _WarningRow(
+                    warning: warning,
+                    amountsDeclared: preview.amountsDeclared,
+                    tokens: tokens,
+                  ),
+                ],
+              ],
+              const SizedBox(height: GerfautSpacing.lg),
             ],
-          ],
-          const SizedBox(height: GerfautSpacing.lg),
-          Register(
+          ),
+          SliverRegister(
             head: IoListHeading(
               title: 'Inputs',
               count: preview.inputs.length,
               totalSats: inputsTotal,
               note: claimed && inputsTotal != null ? mark : null,
             ),
-            rows: [
-              for (final input in preview.inputs)
-                _InputRow(input: input, tokens: tokens),
-            ],
+            rowCount: preview.inputs.length,
+            rowBuilder: (index) =>
+                _InputRow(input: preview.inputs[index], tokens: tokens),
           ),
-          const SizedBox(height: GerfautSpacing.gutter),
-          Register(
+          const SliverToBoxAdapter(
+            child: SizedBox(height: GerfautSpacing.gutter),
+          ),
+          SliverRegister(
             head: IoListHeading(
               title: 'Outputs',
               count: preview.outputs.length,
               totalSats: sideTotal(preview.outputs.map((o) => o.valueSats)),
             ),
-            rows: [
-              for (final output in preview.outputs)
-                _OutputRow(output: output, tokens: tokens),
+            rowCount: preview.outputs.length,
+            rowBuilder: (index) =>
+                _OutputRow(output: preview.outputs[index], tokens: tokens),
+          ),
+          SliverList.list(
+            children: [
+              const SizedBox(height: GerfautSpacing.gutter),
+              _TechnicalCard(preview: preview, tokens: tokens),
+              const SizedBox(height: GerfautSpacing.sm),
             ],
           ),
-          const SizedBox(height: GerfautSpacing.gutter),
-          _TechnicalCard(preview: preview, tokens: tokens),
-          const SizedBox(height: GerfautSpacing.sm),
         ],
       ),
       foot: Padding(

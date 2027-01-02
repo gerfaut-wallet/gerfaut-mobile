@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gerfaut/src/format.dart';
 import 'package:gerfaut/src/ledger.dart';
 import 'package:gerfaut/src/models.dart';
 
@@ -46,6 +47,117 @@ void main() {
       ]),
       isEmpty,
     );
+  });
+
+  group('the local day of a transaction', () {
+    TxSummary at(DateTime moment) => _tx(1000, moment);
+    Map<int, LedgerMonth> read(
+      List<TxSummary> sorted,
+      int Function(int unixSeconds) offsetAt,
+    ) => monthsOf(sorted, offsetAt: offsetAt);
+    List<int> days(LedgerMonth month) => [
+      for (final mark in month.marks) mark.day,
+    ];
+    const hour = 3600;
+
+    test('is the one of the reader, on both sides of a month', () {
+      final history = [
+        at(DateTime.utc(2030, 4, 1, 3, 30)),
+        at(DateTime.utc(2030, 3, 31, 23, 30)),
+        at(DateTime.utc(2030, 3, 31, 12)),
+        at(DateTime.utc(2030, 3, 1, 3, 30)),
+      ];
+      // Two hours ahead, the evening of the 31st is already April.
+      final ahead = read(history, (_) => 2 * hour);
+      expect(ahead.keys, [0, 2]);
+      expect(ahead[0]!.label, 'April 2030');
+      expect(days(ahead[0]!), [1]);
+      expect(days(ahead[2]!), [1, 31]);
+      // Four hours behind, the first night of a month is still the last.
+      final behind = read(history, (_) => -4 * hour);
+      expect(behind.keys, [0, 3]);
+      expect(behind[0]!.label, 'March 2030');
+      expect(days(behind[0]!), [31]);
+      expect(behind[3]!.label, 'February 2030');
+      expect(days(behind[3]!), [28]);
+    });
+
+    test('follows the clocks the day they change', () {
+      // Summer time ends at 01:00 UTC on October 27, 2030: the offset goes
+      // from two hours to one in the middle of a night.
+      final change = DateTime.utc(2030, 10, 27, 1);
+      int paris(int unixSeconds) =>
+          unixSeconds < change.millisecondsSinceEpoch ~/ 1000 ? 2 * hour : hour;
+      final months = read([
+        at(DateTime.utc(2030, 11, 2)),
+        // 23:30 on the 27th with the new offset, the 28th with the old one.
+        at(DateTime.utc(2030, 10, 27, 22, 30)),
+        // 00:30 on the 27th with the old offset, the 26th with the new one.
+        at(DateTime.utc(2030, 10, 26, 22, 30)),
+      ], paris);
+      expect(days(months[1]!), [27]);
+    });
+
+    test('holds when the clocks change twice in one month', () {
+      // As in the West Bank in August 2011, for Ramadan.
+      int westBank(int unixSeconds) {
+        final moment = DateTime.fromMillisecondsSinceEpoch(
+          unixSeconds * 1000,
+          isUtc: true,
+        );
+        final winter =
+            moment.isAfter(DateTime.utc(2011, 7, 31, 21)) &&
+            moment.isBefore(DateTime.utc(2011, 8, 29, 22));
+        return winter ? 2 * hour : 3 * hour;
+      }
+
+      final months = read([
+        at(DateTime.utc(2011, 8, 30, 21, 30)),
+        at(DateTime.utc(2011, 8, 15, 21, 30)),
+        at(DateTime.utc(2011, 7, 20, 21, 30)),
+      ], westBank);
+      expect(days(months[0]!), [15, 31]);
+      expect(days(months[2]!), [21]);
+    });
+
+    test('is the one each row writes, in the zone of this machine', () {
+      // Every seven hours for two years: each hour of each day, and every
+      // change of the clocks.
+      final history = [
+        for (var i = 0; i < 2500; i++)
+          at(DateTime.utc(2031).subtract(Duration(hours: 7 * i))),
+      ];
+      final months = monthsOf(history);
+      final expected = <String, Set<int>>{};
+      for (final tx in history) {
+        final words = formatTimestamp(tx.status.timestamp!);
+        final parts = RegExp(r'^(\w+) (\d+), (\d+)').firstMatch(words)!;
+        (expected['${parts[1]} ${parts[3]}'] ??= {}).add(int.parse(parts[2]!));
+      }
+      expect({
+        for (final month in months.values)
+          month.label.replaceFirstMapped(
+            RegExp(r'^(\w{3})\w*'),
+            (name) => name[1]!,
+          ): days(month)
+              .toSet(),
+      }, expected);
+    });
+
+    test('asks the zone by the week, not by the transaction', () {
+      var asked = 0;
+      final history = [
+        for (var i = 0; i < 10000; i++)
+          at(DateTime.utc(2030, 6, 20).subtract(Duration(minutes: 10 * i))),
+      ];
+      final months = read(history, (_) {
+        asked++;
+        return 2 * hour;
+      });
+      expect(months, hasLength(3));
+      // 70 days.
+      expect(asked, lessThan(15));
+    });
   });
 
   group('the calendar under a history', () {

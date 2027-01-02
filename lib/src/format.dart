@@ -221,18 +221,17 @@ const List<String> _fullMonths = [
   'December',
 ];
 
-/// The calendar month a moment falls in, local time: an ordinal that
-/// compares, the words a list is parted by, `March 2030`, the day of the
-/// moment in it and how many days it has.
-({int ordinal, String label, int day, int days}) monthOf(int unixSeconds) {
-  final local = DateTime.fromMillisecondsSinceEpoch(unixSeconds * 1000)
-      .toLocal();
+/// The calendar month a day falls in, [day] counted from January 1,
+/// 1970: an ordinal that compares, the words a list is parted by,
+/// `March 2030`, its first day, counted the same way, and how many it has.
+({int ordinal, String label, int first, int days}) monthOf(int day) {
+  final date = DateTime.utc(1970, 1, 1 + day);
   return (
-    ordinal: local.year * 12 + local.month - 1,
-    label: '${_fullMonths[local.month - 1]} ${local.year}',
-    day: local.day,
+    ordinal: date.year * 12 + date.month - 1,
+    label: '${_fullMonths[date.month - 1]} ${date.year}',
+    first: day - date.day + 1,
     // The day before the first of the next month.
-    days: DateTime(local.year, local.month + 1, 0).day,
+    days: DateTime.utc(date.year, date.month + 1, 0).day,
   );
 }
 
